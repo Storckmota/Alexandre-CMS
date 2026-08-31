@@ -11,6 +11,9 @@
 
 const ID_NAMESPACE = 'social'
 
+/** Sanity keeps an unpublished edit at the same id behind this prefix. */
+const DRAFTS_PREFIX = 'drafts.'
+
 /** Platforms the model accepts today. The enum exists so adding one is a decision, not a typo. */
 const SUPPORTED_PLATFORMS = Object.freeze(['instagram'])
 
@@ -73,4 +76,24 @@ export function buildSocialPostId(platform, externalId) {
   assertSupportedPlatform(platform)
   assertValidExternalId(externalId)
   return `${ID_NAMESPACE}.${platform}.${externalId}`
+}
+
+/**
+ * The id of the unpublished edit of a published document.
+ *
+ * Social posts use the normal draft -> Publish flow, so an editor curating a
+ * title creates a document at this id holding a copy of everything else,
+ * machine fields included. The sync has to keep that copy current.
+ */
+export function draftIdFor(publishedId) {
+  if (typeof publishedId !== 'string' || publishedId === '') {
+    throw new TypeError('draftIdFor expects a published document id')
+  }
+  if (isDraftId(publishedId)) return publishedId
+  return `${DRAFTS_PREFIX}${publishedId}`
+}
+
+/** True when `id` addresses an unpublished edit rather than the live document. */
+export function isDraftId(id) {
+  return typeof id === 'string' && id.startsWith(DRAFTS_PREFIX)
 }

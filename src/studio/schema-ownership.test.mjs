@@ -69,8 +69,12 @@ test('no editorial field is read-only', () => {
   }
 })
 
-test('socialPost uses liveEdit, so no draft can roll back a synced value', () => {
-  assert.match(socialPostSource, /liveEdit:\s*true/)
+test('socialPost does NOT use liveEdit', () => {
+  // Curation follows the normal edit -> draft -> Publish flow, like an article.
+  // liveEdit would take that away. The stale-draft problem it used to solve is
+  // handled in the sync instead, which patches the draft's machine fields
+  // alongside the published document (src/social/sync-plan.mjs).
+  assert.doesNotMatch(socialPostSource, /liveEdit/)
 })
 
 test('archived is documented as manual and never set by the sync', () => {

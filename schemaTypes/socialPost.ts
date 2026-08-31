@@ -16,10 +16,12 @@ import {EDITORIAL_DEFAULTS} from '../src/social/field-ownership.mjs'
  *             Written by a human. The sync is structurally incapable of
  *             touching these.
  *
- * liveEdit is ON deliberately. Without it, an editor's unpublished draft would
- * hold a stale copy of the machine fields; publishing that draft later would
- * silently roll back whatever the sync had written in the meantime. With
- * liveEdit there is a single document and no draft/published divergence.
+ * Curation follows the normal edit -> draft -> Publish flow, like an article.
+ * That leaves the stale-draft problem — a draft holds a copy of the machine
+ * fields as they were when it was created, and publishing it later would roll
+ * back whatever the sync wrote in the meantime — and that problem is solved in
+ * the sync instead: when a draft exists, the machine-field patch is applied to
+ * the draft as well as to the published document. See src/social/sync-plan.mjs.
  *
  * Documents are created by the sync (or by the one-off seed script), never by
  * hand: the "create" template and the "duplicate" action are removed in
@@ -42,7 +44,6 @@ export const socialPost = defineType({
   name: 'socialPost',
   title: 'Social post',
   type: 'document',
-  liveEdit: true,
   groups: [
     {name: 'editorial', title: 'Editorial', default: true},
     {name: 'machine', title: 'From the platform'},

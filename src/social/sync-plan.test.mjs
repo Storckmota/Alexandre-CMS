@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {EDITORIAL_FIELDS} from './field-ownership.mjs'
-import {rawMedia, storedPost} from './fixtures.mjs'
+import {rawMedia, storedDraft, storedPost} from './fixtures.mjs'
 import {normalizeInstagramMedia} from './normalize.mjs'
-import {buildSyncPlan, summarizePlan} from './sync-plan.mjs'
+import {TARGET, buildSyncPlan, summarizePlan} from './sync-plan.mjs'
 
 const incomingFrom = (...overrides) => overrides.map((o) => normalizeInstagramMedia(rawMedia(o)))
 
@@ -155,6 +155,7 @@ test('a document that lost its cover is repaired', () => {
   assert.deepEqual(plan.coverRepairs, [
     {
       _id: 'social.instagram.17912345678901234',
+      target: TARGET.PUBLISHED,
       coverSourceUrl: 'https://cdn.example.com/thumb.jpg?signed=1',
     },
   ])
@@ -191,11 +192,142 @@ test('several posts at once split correctly into create, patch and unchanged', (
   assert.deepEqual(summarizePlan(plan), {
     created: 1,
     patched: 1,
+    patchedDrafts: 0,
     coverRepaired: 0,
     unchanged: 1,
     absent: 0,
     hasChanges: true,
   })
+})
+
+// --------------------------------------------------------------------- drafts
+//
+// Social posts use the normal draft -> Publish flow, so an editor curating a
+// title creates a draft holding a copy of the machine fields too. If the sync
+// ignored it, publishing that draft later would roll the machine fields back.
+
+test('with no draft, only the published document is patched', () => {
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({caption: 'An edited caption.'}),
+    existing: [storedPost()],
+  })
+
+  assert.equal(plan.patches.length, 1)
+  assert.equal(plan.patches[0]._id, 'social.instagram.17912345678901234')
+  assert.equal(plan.patches[0].target, TARGET.PUBLISHED)
+  assert.equal(
+    plan.patches.some((patch) => patch._id.startsWith('drafts.')),
+    false,
+  )
+})
+
+test('with a draft, the same machine patch reaches both documents', () => {
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({caption: 'An edited caption.'}),
+    existing: [storedPost(), storedDraft({title: 'Título editado pelo Alexander'})],
+  })
+
+  const published = plan.patches.find((patch) => patch.target === TARGET.PUBLISHED)
+  const draft = plan.patches.find((patch) => patch.target === TARGET.DRAFT)
+
+  assert.ok(published, 'the published document must be patched')
+  assert.ok(draft, 'the draft must be patched')
+  assert.equal(published._id, 'social.instagram.17912345678901234')
+  assert.equal(draft._id, 'drafts.social.instagram.17912345678901234')
+  assert.deepEqual(draft.set, published.set)
+  assert.deepEqual(draft.set, {caption: 'An edited caption.'})
+})
+
+test('the curation held in a draft survives the sync untouched', () => {
+  const curatedDraft = storedDraft({
+    title: 'Título editado pelo Alexander',
+    subtitle: 'Linha de apoio escrita à mão',
+    featured: true,
+    archived: true,
+  })
+
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({caption: 'An edited caption.'}),
+    existing: [storedPost(), curatedDraft],
+  })
+
+  for (const patch of plan.patches) {
+    for (const field of EDITORIAL_FIELDS) {
+      assert.equal(field in patch.set, false, `${patch._id} must not write "${field}"`)
+    }
+  }
+
+  // Nothing anywhere in the plan mentions the curated values.
+  const everythingWritten = JSON.stringify(plan.patches.concat(plan.creates, plan.coverRepairs))
+  assert.equal(everythingWritten.includes('Título editado pelo Alexander'), false)
+  assert.equal(everythingWritten.includes('Linha de apoio'), false)
+})
+
+test('a draft opened before an earlier sync is brought up to date on its own', () => {
+  // The case a shared patch would miss: the published document is already
+  // current, so it needs nothing, while the draft still holds the old caption.
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({}),
+    existing: [storedPost(), storedDraft({caption: 'stale caption from when the draft was opened'})],
+  })
+
+  assert.equal(plan.patches.length, 1)
+  assert.equal(plan.patches[0].target, TARGET.DRAFT)
+  assert.deepEqual(plan.patches[0].set, {caption: 'The vote over a 34-year landmark.'})
+  assert.equal(plan.hasChanges, true)
+  assert.deepEqual(plan.unchanged, [])
+})
+
+test('a draft that is already current is left alone', () => {
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({}),
+    existing: [storedPost(), storedDraft({title: 'Curadoria em andamento'})],
+  })
+
+  assert.equal(plan.patches.length, 0)
+  assert.equal(plan.hasChanges, false)
+  assert.deepEqual(plan.unchanged, ['social.instagram.17912345678901234'])
+})
+
+test('a draft is never reported as an absent post', () => {
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({}),
+    existing: [
+      storedPost(),
+      storedDraft(),
+      storedPost({_id: 'social.instagram.999', externalId: '999'}),
+      storedDraft({_id: 'social.instagram.999', externalId: '999'}),
+    ],
+  })
+
+  // Only the published id of the post missing from the response.
+  assert.deepEqual(plan.absent, ['social.instagram.999'])
+})
+
+test('a draft missing its cover is repaired alongside the published document', () => {
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({}),
+    existing: [storedPost(), storedDraft({cover: undefined})],
+  })
+
+  assert.deepEqual(plan.coverRepairs, [
+    {
+      _id: 'drafts.social.instagram.17912345678901234',
+      target: TARGET.DRAFT,
+      coverSourceUrl: 'https://cdn.example.com/thumb.jpg?signed=1',
+    },
+  ])
+})
+
+test('draft patches are counted separately in the summary', () => {
+  const plan = buildSyncPlan({
+    incoming: incomingFrom({caption: 'changed'}),
+    existing: [storedPost(), storedDraft()],
+  })
+
+  const summary = summarizePlan(plan)
+  assert.equal(summary.patched, 1)
+  assert.equal(summary.patchedDrafts, 1)
 })
 
 test('malformed arguments are rejected rather than silently treated as empty', () => {

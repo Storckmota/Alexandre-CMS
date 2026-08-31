@@ -5,6 +5,8 @@ import {
   InvalidExternalIdError,
   UnsupportedPlatformError,
   buildSocialPostId,
+  draftIdFor,
+  isDraftId,
 } from './ids.mjs'
 
 test('the id is derived from the platform id and is stable', () => {
@@ -46,4 +48,29 @@ test('an absurdly long external id is refused', () => {
 
 test('the id is never a draft id', () => {
   assert.equal(buildSocialPostId('instagram', '123').startsWith('drafts.'), false)
+  assert.equal(isDraftId(buildSocialPostId('instagram', '123')), false)
+})
+
+test('the draft id is the published id behind the drafts prefix', () => {
+  assert.equal(
+    draftIdFor('social.instagram.17912345678901234'),
+    'drafts.social.instagram.17912345678901234',
+  )
+  assert.equal(isDraftId(draftIdFor('social.instagram.1')), true)
+})
+
+test('deriving a draft id twice does not stack the prefix', () => {
+  const once = draftIdFor('social.instagram.1')
+  assert.equal(draftIdFor(once), once)
+})
+
+test('a draft id cannot be derived from nothing', () => {
+  assert.throws(() => draftIdFor(''), TypeError)
+  assert.throws(() => draftIdFor(null), TypeError)
+})
+
+test('only a prefixed id counts as a draft', () => {
+  assert.equal(isDraftId('social.instagram.1'), false)
+  assert.equal(isDraftId(undefined), false)
+  assert.equal(isDraftId('draftsomething.social.instagram.1'), false)
 })

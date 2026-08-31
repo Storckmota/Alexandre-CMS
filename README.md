@@ -129,13 +129,28 @@ convention.
   expire. Videos are never copied; the post stays on the platform and the card
   links to it.
 
-### Why `socialPost` uses `liveEdit`
+### Drafts
 
-Without it, an editor's unpublished draft would hold a stale copy of the
-machine fields; publishing that draft weeks later would silently roll back
-whatever the sync had written in between. With `liveEdit` there is one document
-and no draft/published divergence. Articles are unaffected — they keep the
-normal draft → **Publish** flow.
+Social posts use the normal edit → draft → **Publish** flow, exactly like an
+article. Curation is editorial work and deserves the same review step.
+
+That flow has a trap. A draft holds a copy of the *whole* document, machine
+fields included, frozen at the moment it was opened. Left alone, publishing it
+weeks later would quietly roll `caption`, `permalink`, `mediaType`,
+`publishedAt` and `cover` back to what they were then.
+
+So the sync keeps the draft current: when `drafts.social.instagram.<id>` exists,
+it receives the machine-field patch alongside the published document. Its diff
+is computed against the draft's own values rather than reusing the published
+patch — identical in the ordinary case, and different in the one that matters,
+where the published document is already current while the draft is not.
+
+Editorial fields are never written, on either document. The draft is where the
+editor's work lives, so it is the last place that may be overwritten.
+
+**Consequence for the future query:** whatever loads stored posts for the sync
+must ask for drafts too, not only published documents. A query that filters
+them out would silently reintroduce the stale-draft bug.
 
 ### Why social posts cannot be created by hand
 

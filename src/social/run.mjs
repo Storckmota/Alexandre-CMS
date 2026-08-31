@@ -12,7 +12,10 @@
  *   runInstagramSync({fetchRecentMedia, loadExistingPosts, applyPlan})
  *
  *   fetchRecentMedia()   -> Promise<Array>   raw media objects from the platform
- *   loadExistingPosts()  -> Promise<Array>   socialPost documents already stored
+ *   loadExistingPosts()  -> Promise<Array>   socialPost documents already stored,
+ *                                            INCLUDING drafts — a query that
+ *                                            filters them out reintroduces the
+ *                                            stale-draft bug (see sync-plan.mjs)
  *   applyPlan(plan)      -> Promise<any>     performs the writes described by the plan
  */
 

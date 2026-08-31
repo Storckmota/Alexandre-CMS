@@ -19,6 +19,18 @@ export function rawMedia(overrides = {}) {
   }
 }
 
+/**
+ * An unpublished edit of a stored post.
+ *
+ * Sanity keeps it at the same id behind a `drafts.` prefix, holding a copy of
+ * the whole document — machine fields included, which is exactly why the sync
+ * has to keep it current.
+ */
+export function storedDraft(overrides = {}) {
+  const published = storedPost(overrides)
+  return {...published, _id: `drafts.${published._id.replace(/^drafts\./, '')}`}
+}
+
 /** A socialPost document as it would already exist in the dataset. */
 export function storedPost(overrides = {}) {
   return {
