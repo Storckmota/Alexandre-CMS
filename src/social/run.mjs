@@ -13,9 +13,12 @@
  *
  *   fetchRecentMedia()   -> Promise<Array>   raw media objects from the platform
  *   loadExistingPosts()  -> Promise<Array>   socialPost documents already stored,
- *                                            INCLUDING drafts — a query that
- *                                            filters them out reintroduces the
- *                                            stale-draft bug (see sync-plan.mjs)
+ *                                            INCLUDING drafts. Use the query and
+ *                                            client options in queries.mjs: a
+ *                                            default Sanity client returns no
+ *                                            drafts at all, which switches off
+ *                                            the protection in sync-plan.mjs
+ *                                            without failing anything
  *   applyPlan(plan)      -> Promise<any>     performs the writes described by the plan
  */
 

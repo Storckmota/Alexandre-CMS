@@ -55,8 +55,7 @@ export const socialPost = defineType({
       title: 'Title',
       type: 'string',
       group: 'editorial',
-      description:
-        'The short headline shown on the card. Yours to write: the platform does not provide one.',
+      description: 'Shown on the card. Yours to write — the platform does not provide one.',
       validation: (rule) => rule.max(80),
     }),
     defineField({
@@ -80,8 +79,7 @@ export const socialPost = defineType({
       title: 'Archived',
       type: 'boolean',
       group: 'editorial',
-      description:
-        'Hide this post from the site. Manual only: the sync never sets this. A post missing from a partial API response is not proof it was removed.',
+      description: 'Hide this post from the site. Only you set this — the sync never does.',
       initialValue: EDITORIAL_DEFAULTS.archived,
     }),
 
@@ -103,8 +101,7 @@ export const socialPost = defineType({
       type: 'string',
       group: 'machine',
       readOnly: true,
-      description:
-        'The platform id for this post. Immutable, and the basis of this document id.',
+      description: 'This post’s id on the platform.',
       validation: (rule) => rule.required(),
     }),
     defineField({
@@ -123,8 +120,7 @@ export const socialPost = defineType({
       type: 'image',
       group: 'machine',
       readOnly: true,
-      description:
-        'Copied into Sanity at first sync. Platform CDN links are signed and expire, so the file has to live here.',
+      description: 'Copied in at the first sync, because platform image links expire.',
       fields: [
         defineField({
           name: 'alt',
@@ -143,8 +139,7 @@ export const socialPost = defineType({
       rows: 4,
       group: 'machine',
       readOnly: true,
-      description:
-        'The original caption from the platform. Read-only: edit Title and Subtitle instead.',
+      description: 'The original caption. To change what the card says, edit Title and Subtitle.',
     }),
     defineField({
       name: 'permalink',
@@ -192,9 +187,13 @@ export const socialPost = defineType({
     prepare({title, caption, media, publishedAt, featured, archived}) {
       const date = publishedAt ? String(publishedAt).slice(0, 10) : 'no date'
       const flags = [featured ? 'Featured' : null, archived ? 'Archived' : null].filter(Boolean)
+      // Before anyone writes a title, the caption stands in — clipped, because
+      // an uncurated post otherwise sets a whole paragraph as the document
+      // heading, in the list and above the form.
       const firstLine = String(caption || '').split('\n')[0].trim()
+      const standIn = firstLine.length > 60 ? `${firstLine.slice(0, 57).trimEnd()}…` : firstLine
       return {
-        title: title || firstLine || 'Untitled post',
+        title: title || standIn || 'Untitled post',
         subtitle: [date, ...flags].join(' · '),
         media,
       }

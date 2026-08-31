@@ -77,10 +77,11 @@ test('socialPost does NOT use liveEdit', () => {
   assert.doesNotMatch(socialPostSource, /liveEdit/)
 })
 
-test('archived is documented as manual and never set by the sync', () => {
+test('archived tells the editor, in the Studio, that the sync never sets it', () => {
+  // Wording is free to change; the promise it makes to the editor is not.
   const archived = fields.find((field) => field.name === 'archived')
   assert.ok(archived, 'the archived field must exist')
-  assert.match(archived.body, /Manual only/i)
+  assert.match(archived.body, /the sync never/i)
 })
 
 test('the Studio offers no way to hand-create or duplicate a social post', () => {

@@ -51,6 +51,24 @@ export default defineConfig({
 
   plugins: [structureTool({structure}), ...(enableVision ? [visionTool()] : [])],
 
+  /**
+   * Studio features this site does not use, switched off.
+   *
+   * Seeing the real Studio made the case: the top bar carried Releases and
+   * Scheduled Drafts, and the Content pane carried "View Scheduled Drafts" and
+   * "View Content Releases" — four entries into workflows nobody here will run,
+   * competing with the two that matter.
+   *
+   * There is a second reason. A new Sanity project starts with a temporary
+   * trial of paid features, so leaving these on would mean the Studio quietly
+   * changes shape for Alexander the day the trial ends. Off is off, either way.
+   */
+  tasks: {enabled: false},
+  releases: {enabled: false},
+  scheduledDrafts: {enabled: false},
+  scheduledPublishing: {enabled: false},
+  variants: {enabled: false},
+
   schema: {
     types: schemaTypes,
 

@@ -11,6 +11,16 @@
 
 const PROJECT_ID = 'SANITY_STUDIO_PROJECT_ID'
 
+// The Sanity CLI loads .env for itself, but this check runs before it as a
+// plain Node process and would otherwise report a missing project id on a
+// perfectly configured machine.
+try {
+  process.loadEnvFile()
+} catch {
+  // No .env on disk: the variables may still come from the real environment,
+  // and if they do not, the message below is exactly the right answer.
+}
+
 if (!process.env[PROJECT_ID]) {
   console.error(`
 ${PROJECT_ID} is not set.

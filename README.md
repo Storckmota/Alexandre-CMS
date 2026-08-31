@@ -37,6 +37,7 @@ src/
     field-ownership.mjs which fields belong to the sync, which to a human
     ids.mjs             deterministic document ids
     normalize.mjs       platform payload -> our shape
+    queries.mjs         the read that actually returns drafts
     sync-plan.mjs       decides what a sync would write, as data
     run.mjs             the run, with every side effect injected
     fixtures.mjs        test payloads
@@ -148,9 +149,13 @@ where the published document is already current while the draft is not.
 Editorial fields are never written, on either document. The draft is where the
 editor's work lives, so it is the last place that may be overwritten.
 
-**Consequence for the future query:** whatever loads stored posts for the sync
-must ask for drafts too, not only published documents. A query that filters
-them out would silently reintroduce the stale-draft bug.
+**The read is part of the protection.** A Sanity client does not return drafts
+by default, and neither `perspective: 'published'` nor `perspective: 'drafts'`
+lists them as documents of their own — only `'raw'` does. Measured against the
+live API, everything else returns published documents alone, which would leave
+the reconciliation compiling, passing its tests, and doing nothing. The query
+and the client options that actually work live in `src/social/queries.mjs`, with
+a regression test next to them. Use those; do not hand-roll the read.
 
 ### Why social posts cannot be created by hand
 
@@ -207,13 +212,28 @@ is `workflow_dispatch` only — there is no cron, because a scheduled job that
 fails every six hours teaches everyone to ignore a red Actions tab before the
 sync can fail for a real reason.
 
+## The Sanity project
+
+| | |
+|---|---|
+| Organization | Alexander Ringleb (`o1au82ke3`) |
+| Project | Alexander Ringleb (`jzyfrwem`) |
+| Dataset | `production`, public |
+| Plan | Free — no paid plan selected, no payment method on file |
+
+The project id and dataset name are public identifiers, not secrets; they live
+in `.env` so the configuration stays environmental, and `.env` is git-ignored.
+
+A new Sanity project starts with a temporary trial of paid features. Nothing
+here is built on them, and the Studio features this site does not use are
+switched off in `sanity.config.ts`, so the Studio will not change shape for
+Alexander when the trial ends.
+
 ## Pending — needs a human
 
-1. **Create the Sanity project.** `npx sanity login` is interactive, so it could
-   not be done unattended. Then `npx sanity init --create-project "Alexander
-   Ringleb" --dataset production`, decline writing the id into `sanity.cli.ts`,
-   and put it in `.env` instead.
-2. **Deploy the Studio** (`npm run deploy`) when Alexander should have a URL.
-3. **Answer the Meta questions above**, before any sync code is written.
+1. **Deploy the Studio** (`npm run deploy`) when Alexander should have a hosted
+   URL. It asks for a hostname once and that name is public and permanent, so it
+   is a decision to make deliberately rather than a default to accept.
+2. **Answer the Meta questions above**, before any sync code is written.
 
-Everything else in this project runs today, offline.
+Everything else in this project runs today.

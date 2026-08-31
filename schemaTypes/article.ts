@@ -33,7 +33,7 @@ export const article = defineType({
   groups: [
     {name: 'content', title: 'Content', default: true},
     {name: 'meta', title: 'Publishing'},
-    {name: 'seo', title: 'SEO'},
+    {name: 'seo', title: 'Search & sharing'},
   ],
   fields: [
     defineField({
@@ -41,7 +41,7 @@ export const article = defineType({
       title: 'Title',
       type: 'string',
       group: 'content',
-      description: 'The headline of the piece, as it appears on the page.',
+      description: 'The headline, as it appears on the page.',
       validation: (rule) => rule.required().max(120),
     }),
     defineField({
@@ -50,7 +50,7 @@ export const article = defineType({
       type: 'slug',
       group: 'content',
       description:
-        'The URL segment for this article. Generated from the title. Change it before the first publish, not after: changing a published slug breaks existing links.',
+        'The web address of the article. Set it before the first publish — changing it later breaks links people already have.',
       options: {source: 'title', maxLength: 96},
       validation: (rule) => rule.required(),
     }),
@@ -59,8 +59,7 @@ export const article = defineType({
       title: 'Kicker',
       type: 'string',
       group: 'content',
-      description:
-        'Short label above the headline, set in small caps by the site. Optional. Example: "Market note".',
+      description: 'Optional. A short label above the headline, such as "Market note".',
       validation: (rule) => rule.max(48),
     }),
     defineField({
@@ -69,8 +68,7 @@ export const article = defineType({
       type: 'text',
       rows: 3,
       group: 'content',
-      description:
-        'One or two sentences. Used on the article index, on the home teaser, and as the fallback meta description.',
+      description: 'One or two sentences, shown wherever the article is listed.',
       validation: (rule) => rule.required().max(240),
     }),
     defineField({
@@ -79,14 +77,13 @@ export const article = defineType({
       type: 'image',
       group: 'content',
       options: {hotspot: true},
-      description: 'Used on the article page, on listings, and as the social sharing image.',
+      description: 'Shown on the article and on listings, and used when the link is shared.',
       fields: [
         defineField({
           name: 'alt',
           title: 'Alternative text',
           type: 'string',
-          description:
-            'Describe the image for screen readers and for when the image fails to load.',
+          description: 'Describe the image for screen readers and for when it fails to load.',
           validation: (rule) => rule.required().max(160),
         }),
       ],
@@ -97,8 +94,7 @@ export const article = defineType({
       title: 'Body',
       type: 'array',
       group: 'content',
-      description:
-        'Only the blocks the site can actually render are offered. Anything beyond this list needs a design decision first.',
+      description: 'The article itself. The formatting on offer is what the site can render.',
       of: [
         defineArrayMember({
           type: 'block',
@@ -163,7 +159,6 @@ export const article = defineType({
       title: 'Category',
       type: 'string',
       group: 'meta',
-      description: 'Provisional list, easy to change while the editorial line settles.',
       options: {list: CATEGORIES, layout: 'radio'},
       initialValue: 'market',
       validation: (rule) => rule.required(),
@@ -173,7 +168,7 @@ export const article = defineType({
       title: 'Publication date',
       type: 'datetime',
       group: 'meta',
-      description: 'The date shown on the article and used for ordering. Defaults to now.',
+      description: 'The date shown on the article. Defaults to now.',
       initialValue: () => new Date().toISOString(),
       validation: (rule) => rule.required(),
     }),
@@ -187,22 +182,20 @@ export const article = defineType({
     }),
     defineField({
       name: 'seoTitle',
-      title: 'SEO title',
+      title: 'Search title',
       type: 'string',
       group: 'seo',
-      description:
-        'Overrides the title in search results and link previews. Leave empty to use the title.',
+      description: 'Optional. Leave empty to use the title above.',
       validation: (rule) =>
         rule.max(60).warning('Titles over 60 characters get truncated in search results.'),
     }),
     defineField({
       name: 'seoDescription',
-      title: 'SEO description',
+      title: 'Search description',
       type: 'text',
       rows: 2,
       group: 'seo',
-      description:
-        'Overrides the description in search results and link previews. Leave empty to use the excerpt.',
+      description: 'Optional. Leave empty to use the excerpt.',
       validation: (rule) =>
         rule
           .max(160)
