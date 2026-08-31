@@ -229,11 +229,22 @@ here is built on them, and the Studio features this site does not use are
 switched off in `sanity.config.ts`, so the Studio will not change shape for
 Alexander when the trial ends.
 
+## The hosted Studio
+
+**https://aringleb-cms.sanity.studio** — where Alexander works. It is behind
+Sanity's own login; invite him from the project's members page and he needs no
+account here, no VS Code and no terminal.
+
+`npm run deploy` updates it. The application id is pinned in `sanity.cli.ts`,
+so a deploy updates this Studio rather than quietly publishing a second one at
+another address.
+
 ## Pending — needs a human
 
-1. **Deploy the Studio** (`npm run deploy`) when Alexander should have a hosted
-   URL. It asks for a hostname once and that name is public and permanent, so it
-   is a decision to make deliberately rather than a default to accept.
-2. **Answer the Meta questions above**, before any sync code is written.
+1. **Open the hosted Studio once and log in**, to confirm the editor experience
+   from a real browser session. Everything else was verified headlessly, but an
+   authenticated Studio session cannot be.
+2. **Invite Alexander** to the project when he should have access.
+3. **Answer the Meta questions above**, before any sync code is written.
 
 Everything else in this project runs today.
