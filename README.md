@@ -1,0 +1,199 @@
+# Aringleb CMS
+
+Sanity Studio, content model and editorial automation for **aringleb.com**.
+
+## Two projects, one content lake
+
+```
+Aringleb CMS/          Aringleb/
+  this project           the public site (approved, do not disturb)
+      │                       ▲
+      │ writes                │ reads
+      ▼                       │
+        Sanity Content Lake
+```
+
+The two projects never touch each other's files. They meet in the Content Lake:
+this project writes content, the site reads it. Nothing here generates, edits or
+deletes anything inside the site project — no build step, no script, no path.
+
+The site's read layer does not exist yet and will be built inside the site
+project, in a separate, deliberately small pass.
+
+## What is here
+
+```
+sanity.config.ts        Studio config: schema, structure, editorial guardrails
+sanity.cli.ts           CLI config; ids come from the environment, not from git
+schemaTypes/
+  article.ts            the editorial document
+  socialPost.ts         one post mirrored from a social platform
+  index.ts
+src/
+  studio/
+    structure.ts        what the editor sees: Content > Articles / Social Media
+    schema-ownership.test.mjs
+  social/               the sync core — pure, tested, no network
+    field-ownership.mjs which fields belong to the sync, which to a human
+    ids.mjs             deterministic document ids
+    normalize.mjs       platform payload -> our shape
+    sync-plan.mjs       decides what a sync would write, as data
+    run.mjs             the run, with every side effect injected
+    fixtures.mjs        test payloads
+    *.test.mjs
+scripts/
+  check-studio-env.mjs  fails early and explains, instead of building a blank Studio
+  sync-social.mjs       sync entry point — reports that Meta is not wired yet
+.github/workflows/
+  social-sync.yml       manual only; no cron until the integration works
+```
+
+## Running it
+
+```bash
+npm install
+
+npm run dev              # Studio at http://localhost:3333
+npm run build            # bundle the Studio
+npm run validate:schema  # check the schema types
+```
+
+`dev`, `build` and `deploy` need `SANITY_STUDIO_PROJECT_ID`. Until a Sanity
+project exists they stop with instructions rather than starting something
+broken — see **Pending** below.
+
+```bash
+npm test        # the social core and the schema guard (63 tests, no network)
+npm run typecheck
+npm run check   # both
+```
+
+Tests never contact Sanity or Meta. They run with no credentials, offline.
+
+## Environment variables
+
+Copy `.env.example` to `.env`. Two kinds live there, and the difference matters:
+
+**Public — `SANITY_STUDIO_*`**
+Compiled into the Studio bundle and readable by anyone who opens it. A project
+id and a dataset name are public identifiers by design. The build prints which
+variables it inlined; read that list.
+
+| Variable | Meaning |
+|---|---|
+| `SANITY_STUDIO_PROJECT_ID` | Sanity project. Required. |
+| `SANITY_STUDIO_DATASET` | Dataset the Studio edits. Defaults to `production`. |
+| `SANITY_STUDIO_ENABLE_VISION` | `true` adds the GROQ playground. Useful while wiring the site; leave unset for the editor. |
+
+**Secret — everything else**
+Read only by Node scripts and by GitHub Actions. Never bundled, never sent to a
+browser. In CI they are GitHub Actions Secrets; locally they live in `.env`,
+which is git-ignored.
+
+| Variable | Used by |
+|---|---|
+| `SANITY_PROJECT_ID`, `SANITY_DATASET` | scripts running outside the Studio |
+| `SANITY_WRITE_TOKEN` | the future sync and the one-off seed |
+| `IG_ACCESS_TOKEN`, `IG_USER_ID` | the future Instagram client — not issued yet |
+| `VERCEL_DEPLOY_HOOK` | triggering a site build; a secret, since anyone holding it can start one |
+
+**Never give a token a public prefix.** `SANITY_STUDIO_*` here, and `VITE_*` in
+the site project next door, are both inlined into a public bundle.
+
+## Machine fields and editorial fields
+
+A `socialPost` has two owners, and the split is enforced in code rather than by
+convention.
+
+| Machine — written by the sync | Editorial — written by a human |
+|---|---|
+| `platform`, `externalId` (identity, set once) | `title` |
+| `mediaType`, `caption`, `permalink`, `publishedAt` | `subtitle` |
+| `cover` (uploaded once; platform media never changes) | `featured` |
+| | `archived` |
+
+- Machine fields are `readOnly` in the Studio, so nobody spends effort on a
+  value the next sync overwrites.
+- A sync patch is assembled from an allow-list and checked again before it is
+  returned, so it cannot contain an editorial field even if one is smuggled
+  into an API payload. `src/social/field-ownership.mjs` is the single source of
+  truth; `src/studio/schema-ownership.test.mjs` fails if the schema and that
+  file ever disagree.
+- **`archived` is manual.** A post missing from a partial API response is not
+  evidence that it was deleted, so the sync never infers removal. Real deletion
+  detection needs either a full paginated comparison or a per-post lookup, and
+  is deliberately out of scope for now.
+- Nothing unchanged is written. No revision, no deploy.
+- Covers are copied into Sanity because platform CDN links are signed and
+  expire. Videos are never copied; the post stays on the platform and the card
+  links to it.
+
+### Why `socialPost` uses `liveEdit`
+
+Without it, an editor's unpublished draft would hold a stale copy of the
+machine fields; publishing that draft weeks later would silently roll back
+whatever the sync had written in between. With `liveEdit` there is one document
+and no draft/published divergence. Articles are unaffected — they keep the
+normal draft → **Publish** flow.
+
+### Why social posts cannot be created by hand
+
+The document id is derived from the platform id (`social.instagram.<externalId>`),
+which is what makes deduplication structural. A hand-made document would have no
+platform id, and a duplicate would produce two documents for one post. The
+create template and the duplicate action are therefore removed for that type.
+
+## Articles
+
+Normal draft → **Publish**. The site build reads published documents only.
+
+The body offers only the blocks the site can render: paragraph, heading,
+subheading, quote, bulleted and numbered lists, bold, italic, link, image.
+Images require alternative text, in the body and on the cover. Anything beyond
+that list needs a design decision in the site project first.
+
+`category` is a small provisional list (`market`, `hospitality`, `investment`,
+`notes`) stored as stable slugs, so renaming a label never rewrites content.
+Edit `CATEGORIES` in `schemaTypes/article.ts` to change it. The public name of
+the editorial area — Insights, Journal, Perspective or something else — is not
+decided and is deliberately not encoded anywhere in this project.
+
+## Meta integration
+
+**Not implemented.** No Meta app, no OAuth, no token, and no credential stored
+anywhere in this repository.
+
+What exists is the part that does not depend on the answer: normalization, the
+deterministic id, field ownership and the whole decision flow are written and
+tested. `runInstagramSync()` takes every side effect as an injected function,
+so there is no HTTP code in it at all — a test asserts that.
+
+It is blocked on facts nobody has checked yet:
+
+- is the account a professional (Business or Creator) account?
+- is a Facebook Page linked to it?
+- does a Meta Business portfolio exist?
+- therefore **Instagram API with Instagram Login** (no Page required, host
+  `graph.instagram.com`, scope `instagram_business_basic`, 60-day token that
+  must be refreshed) or **Instagram API with Facebook Login for Business**
+  (Page required, allows a longer-lived System User token — longer-lived, but
+  still revocable)?
+
+Answering that decides how the token is stored and renewed, so writing the
+client first would mean writing it twice.
+
+`npm run sync:social` reports the blocked state and exits cleanly. The workflow
+is `workflow_dispatch` only — there is no cron, because a scheduled job that
+fails every six hours teaches everyone to ignore a red Actions tab before the
+sync can fail for a real reason.
+
+## Pending — needs a human
+
+1. **Create the Sanity project.** `npx sanity login` is interactive, so it could
+   not be done unattended. Then `npx sanity init --create-project "Alexander
+   Ringleb" --dataset production`, decline writing the id into `sanity.cli.ts`,
+   and put it in `.env` instead.
+2. **Deploy the Studio** (`npm run deploy`) when Alexander should have a URL.
+3. **Answer the Meta questions above**, before any sync code is written.
+
+Everything else in this project runs today, offline.

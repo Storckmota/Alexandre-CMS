@@ -1,0 +1,16 @@
+node_modules/
+
+# Studio build output
+dist/
+.sanity/
+
+# Local environment. Never commit a filled-in .env — only .env.example.
+.env
+.env.*
+!.env.example
+
+*.log
+npm-debug.log*
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,67 @@
+name: Social sync
+
+# MANUAL ONLY, for now.
+#
+# There is deliberately no `schedule:` trigger. The Instagram integration is
+# not implemented and no credentials exist, so a cron would do nothing every
+# six hours except turn the Actions tab into noise — and a workflow everyone
+# has learned to ignore is worse than no workflow.
+#
+# The cron below goes in once the sync actually works and its secrets exist:
+#
+#   schedule:
+#     - cron: '0 */6 * * *'   # every 6 hours
+#
+# GitHub Actions is the scheduler on purpose: it runs the same `node` command
+# anywhere, so the choice of site host never constrains the sync.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Two syncs writing the same documents at once is a race worth preventing
+  # before it can happen.
+  group: social-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync social posts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the CMS
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify the sync core
+        # The rules that protect editorial curation are tested before any run
+        # is allowed to write anything.
+        run: npm test
+
+      - name: Run the sync
+        env:
+          # These secrets do not exist yet. An unset secret arrives as an empty
+          # string; the script reports what is missing and exits cleanly.
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          SANITY_PROJECT_ID: ${{ secrets.SANITY_PROJECT_ID }}
+          SANITY_DATASET: ${{ secrets.SANITY_DATASET }}
+          SANITY_WRITE_TOKEN: ${{ secrets.SANITY_WRITE_TOKEN }}
+        run: node scripts/sync-social.mjs
+
+      # Deliberately absent until the sync works: the step that calls
+      # VERCEL_DEPLOY_HOOK. It must fire only when a run reports
+      # deployRequired, so an unchanged feed never triggers a build.

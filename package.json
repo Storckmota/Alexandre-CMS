@@ -1,0 +1,29 @@
+{
+  "name": "aringleb-cms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sanity Studio, content model and editorial automation for aringleb.com. Never writes to the public site project.",
+  "scripts": {
+    "dev": "node scripts/check-studio-env.mjs && sanity dev",
+    "build": "node scripts/check-studio-env.mjs && sanity build",
+    "deploy": "node scripts/check-studio-env.mjs && sanity deploy",
+    "validate:schema": "node scripts/check-studio-env.mjs && sanity schemas validate",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test",
+    "sync:social": "node scripts/sync-social.mjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@sanity/vision": "^6.11.0",
+    "react": "^19.2.2",
+    "react-dom": "^19.2.2",
+    "sanity": "^6.11.0",
+    "styled-components": "^6.1.15"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.0",
+    "@types/react": "^19.2.2",
+    "typescript": "^5.9.3"
+  }
+}
