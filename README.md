@@ -44,6 +44,7 @@ src/
 scripts/
   check-studio-env.mjs  fails early and explains, instead of building a blank Studio
   sync-social.mjs       sync entry point — reports that Meta is not wired yet
+  env-example.test.mjs  fails if a real value ever lands in the committed template
 .github/workflows/
   social-sync.yml       manual only; no cron until the integration works
 ```
@@ -63,7 +64,7 @@ project exists they stop with instructions rather than starting something
 broken — see **Pending** below.
 
 ```bash
-npm test        # the social core and the schema guard (63 tests, no network)
+npm test        # the social core, the schema guard and the env template
 npm run typecheck
 npm run check   # both
 ```
@@ -146,6 +147,10 @@ create template and the duplicate action are therefore removed for that type.
 ## Articles
 
 Normal draft → **Publish**. The site build reads published documents only.
+
+Slugs are unique: Sanity's slug type validates that no other document already
+uses the value, which is what stops two articles from claiming one URL. It is
+the default behaviour and is not configured here — do not "add" it.
 
 The body offers only the blocks the site can render: paragraph, heading,
 subheading, quote, bulleted and numbered lists, bold, italic, link, image.

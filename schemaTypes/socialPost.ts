@@ -122,7 +122,6 @@ export const socialPost = defineType({
       type: 'image',
       group: 'machine',
       readOnly: true,
-      options: {hotspot: false},
       description:
         'Copied into Sanity at first sync. Platform CDN links are signed and expire, so the file has to live here.',
       fields: [
