@@ -1,250 +1,125 @@
 # Aringleb CMS
 
-Sanity Studio, content model and editorial automation for **aringleb.com**.
+Sanity Studio, schemas e automação editorial para aringleb.com.
 
-## Two projects, one content lake
+O website está no repositório **Aringleb**. O CMS escreve no Sanity Content Lake;
+o website Vite MPA lê artigos publicados durante o build e gera **/insights/**
+e **/insights/<slug>/**. Press continua reservado à cobertura de terceiros.
+A seção de Reels existente foi preservada.
 
-```
-Aringleb CMS/          Aringleb/
-  this project           the public site (approved, do not disturb)
-      │                       ▲
-      │ writes                │ reads
-      ▼                       │
-        Sanity Content Lake
-```
+## Estado da entrega
 
-The two projects never touch each other's files. They meet in the Content Lake:
-this project writes content, the site reads it. Nothing here generates, edits or
-deletes anything inside the site project — no build step, no script, no path.
+A implementação local está disponível com testes e fixtures. **Ativação em
+produção e smoke test real com Meta/OpenAI continuam pendentes.** Nenhum
+worker de produção foi ativado nesta entrega. A API autenticada de Blueprints
+não encontrou stacks na organização/projeto. A verificação local não encontrou
+chave OpenAI, credenciais Instagram, token de escrita nem Deploy Hook.
 
-The site's read layer does not exist yet and will be built inside the site
-project, in a separate, deliberately small pass.
+Consulte [PRODUCTION.md](PRODUCTION.md) para configuração, uso e aceite real.
+Não trate a integração como publicada antes desse aceite.
 
-## What is here
+## Comandos
 
-```
-sanity.config.ts        Studio config: schema, structure, editorial guardrails
-sanity.cli.ts           CLI config; ids come from the environment, not from git
-schemaTypes/
-  article.ts            the editorial document
-  socialPost.ts         one post mirrored from a social platform
-  index.ts
-src/
-  studio/
-    structure.ts        what the editor sees: Content > Articles / Social Media
-    schema-ownership.test.mjs
-  social/               the sync core — pure, tested, no network
-    field-ownership.mjs which fields belong to the sync, which to a human
-    ids.mjs             deterministic document ids
-    normalize.mjs       platform payload -> our shape
-    queries.mjs         the read that actually returns drafts
-    sync-plan.mjs       decides what a sync would write, as data
-    run.mjs             the run, with every side effect injected
-    fixtures.mjs        test payloads
-    *.test.mjs
-scripts/
-  check-studio-env.mjs  fails early and explains, instead of building a blank Studio
-  sync-social.mjs       sync entry point — reports that Meta is not wired yet
-  env-example.test.mjs  fails if a real value ever lands in the committed template
-.github/workflows/
-  social-sync.yml       manual only; no cron until the integration works
-```
+Use as dependências já instaladas; esta correção não exige atualização.
 
-## Running it
+- npm run dev — Studio em http://localhost:3333
+- npm test — testes offline com efeitos injetados
+- npm run typecheck — TypeScript
+- npm run validate:schema — validação dos schemas
+- npm run build — sanity build
+- npm run build:check — verifica segredos configurados e canário no bundle
 
-```bash
-npm install
+## Modos do Studio
 
-npm run dev              # Studio at http://localhost:3333
-npm run build            # bundle the Studio
-npm run validate:schema  # check the schema types
+`SANITY_STUDIO_MODE` é uma variável pública incorporada ao bundle. Valores
+aceitos: `client` e `admin`; quando ausente, o padrão é `client`. Qualquer outro
+valor interrompe startup/build com erro. Ela seleciona a interface e **não é um
+controle de autorização**: o Content Lake continua protegido pelos papéis e
+permissões do projeto Sanity.
+
+- `client`: somente **Create article**, como primeira tela; sem Structure,
+  Vision, busca global, criação genérica, draft editor ou detalhes técnicos.
+- `admin`: **Create article** primeiro, depois Structure; Vision aparece somente
+  com `SANITY_STUDIO_ENABLE_VISION=true`. Revisão e publicação continuam aqui.
+
+PowerShell, desenvolvimento local:
+
+```powershell
+$env:SANITY_STUDIO_MODE='client'; npm run dev
+$env:SANITY_STUDIO_MODE='admin'; npm run dev
 ```
 
-`dev`, `build` and `deploy` need `SANITY_STUDIO_PROJECT_ID`. Until a Sanity
-project exists they stop with instructions rather than starting something
-broken — see **Pending** below.
+PowerShell, builds separados:
 
-```bash
-npm test        # the social core, the schema guard and the env template
-npm run typecheck
-npm run check   # both
+```powershell
+$env:SANITY_STUDIO_MODE='client'; npm run build
+$env:SANITY_STUDIO_MODE='admin'; npm run build
 ```
 
-Tests never contact Sanity or Meta. They run with no credentials, offline.
+O Studio entregue a Alexander deve ser construído com `client`. Para voltar ao
+modo administrativo sem alterar código, defina `SANITY_STUDIO_MODE=admin` no
+ambiente de build controlado e gere o bundle correspondente. Não faça os dois
+modos compartilharem o mesmo deploy público se a intenção operacional for
+manter a superfície administrativa separada.
 
-## Environment variables
+O tema usa `buildTheme` de `@sanity/themer`: surface `#f5f6f3`, texto
+`#191d1a`, pine `#0b4a32` e fundo escuro pine `#10291f`. O Studio persiste a
+preferência de aparência por usuário; os esquemas claro e escuro foram
+tematizados, sem forçar light mode por API privada.
 
-Copy `.env.example` to `.env`. Two kinds live there, and the difference matters:
+Convite, login, papéis por plano, teste e revogação estão em
+[CLIENT-ACCESS.md](CLIENT-ACCESS.md).
 
-**Public — `SANITY_STUDIO_*`**
-Compiled into the Studio bundle and readable by anyone who opens it. A project
-id and a dataset name are public identifiers by design. The build prints which
-variables it inlined; read that list.
+Baseline antes das alterações: **319 testes passando**, typecheck aprovado,
+schema sem erros/warnings e builds do CMS/website aprovados.
 
-| Variable | Meaning |
-|---|---|
-| `SANITY_STUDIO_PROJECT_ID` | Sanity project. Required. |
-| `SANITY_STUDIO_DATASET` | Dataset the Studio edits. Defaults to `production`. |
-| `SANITY_STUDIO_ENABLE_VISION` | `true` adds the GROQ playground. Useful while wiring the site; leave unset for the editor. |
+## Arquitetura
 
-**Secret — everything else**
-Read only by Node scripts and by GitHub Actions. Never bundled, never sent to a
-browser. In CI they are GitHub Actions Secrets; locally they live in `.env`,
-which is git-ignored.
+O Studio autentica pelo Sanity, faz upload dos anexos e cria articleIngestion
+em queued. O navegador não chama Meta/OpenAI nem aguarda a geração do artigo.
 
-| Variable | Used by |
-|---|---|
-| `SANITY_PROJECT_ID`, `SANITY_DATASET` | scripts running outside the Studio |
-| `SANITY_WRITE_TOKEN` | the future sync and the one-off seed |
-| `IG_ACCESS_TOKEN`, `IG_USER_ID` | the future Instagram client — not issued yet |
-| `VERCEL_DEPLOY_HOOK` | triggering a site build; a secret, since anyone holding it can start one |
+A Document Function process-ingestion relê o job e chama runIngestionJob()
+com createIngestionEffects(). Ela também processa o diagnóstico do Instagram.
+A arquitetura mantém efeitos injetados, retries limitados, locks por revisão,
+identidades determinísticas, checkpoints e escrita transacional do draft.
 
-**Never give a token a public prefix.** `SANITY_STUDIO_*` here, and `VITE_*` in
-the site project next door, are both inlined into a public bundle.
+OpenAI Responses com Structured Outputs gera dados validados antes da escrita.
+GPT Transcribe processa áudio/vídeo suportado. A análise visual opcional mantém
+sugestões no job, sem alimentar os fatos do artigo. As proteções editoriais em
+src/ingestion/prompt.mjs permanecem. Não há pesquisa aberta na internet.
 
-## Machine fields and editorial fields
+A integração Meta **está implementada**: Instagram Login, graph.instagram.com,
+conta Business/Creator, permissão instagram_business_basic e paginação limitada.
+Não há scraping, download não oficial nem fetch de URL arbitrária do usuário.
 
-A `socialPost` has two owners, and the split is enforced in code rather than by
-convention.
+Somente drafts.article.* são escritos pelo pipeline. Artigos publicados e
+drafts editados por humanos são protegidos. Publish é uma ação humana.
+A Function article-deploy chama o Deploy Hook após mudanças publicadas/remoção,
+nunca após salvar um draft.
 
-| Machine — written by the sync | Editorial — written by a human |
-|---|---|
-| `platform`, `externalId` (identity, set once) | `title` |
-| `mediaType`, `caption`, `permalink`, `publishedAt` | `subtitle` |
-| `cover` (uploaded once; platform media never changes) | `featured` |
-| | `archived` |
+## Configuração e compatibilidade
 
-- Machine fields are `readOnly` in the Studio, so nobody spends effort on a
-  value the next sync overwrites.
-- A sync patch is assembled from an allow-list and checked again before it is
-  returned, so it cannot contain an editorial field even if one is smuggled
-  into an API payload. `src/social/field-ownership.mjs` is the single source of
-  truth; `src/studio/schema-ownership.test.mjs` fails if the schema and that
-  file ever disagree.
-- **`archived` is manual.** A post missing from a partial API response is not
-  evidence that it was deleted, so the sync never infers removal. Real deletion
-  detection needs either a full paginated comparison or a per-post lookup, and
-  is deliberately out of scope for now.
-- Nothing unchanged is written. No revision, no deploy.
-- Covers are copied into Sanity because platform CDN links are signed and
-  expire. Videos are never copied; the post stays on the platform and the card
-  links to it.
+Somente SANITY_STUDIO_* pode alcançar o bundle do Studio. .env.example documenta
+as variáveis sem credenciais. Os segredos das Functions são separados do .env.
 
-### Drafts
+Projeto público: jzyfrwem; dataset production; organização o1au82ke3.
+O dataset é público: não coloque material confidencial nele. O Studio continua
+em https://aringleb-cms.sanity.studio. O application ID existente foi preservado.
+vercel.json também prepara hospedagem SPA do Studio na Vercel.
 
-Social posts use the normal edit → draft → **Publish** flow, exactly like an
-article. Curation is editorial work and deserves the same review step.
+Caption manual usa suppliedCaption; suppliedTranscript preserva seu significado.
+Novos jobs insuficientes usam needs_input. Documentos antigos com input_required
+continuam reconhecidos. Categorias ficam em src/content/categories.mjs;
+a seleção do editor prevalece sobre a sugestão do modelo.
 
-That flow has a trap. A draft holds a copy of the *whole* document, machine
-fields included, frozen at the moment it was opened. Left alone, publishing it
-weeks later would quietly roll `caption`, `permalink`, `mediaType`,
-`publishedAt` and `cover` back to what they were then.
+O article contém Portable Text, capa, alt revisável, SEO, referência à fonte,
+proveniência e avisos editoriais/factuais. Não há status published no ingestion.
 
-So the sync keeps the draft current: when `drafts.social.instagram.<id>` exists,
-it receives the machine-field patch alongside the published document. Its diff
-is computed against the draft's own values rather than reusing the published
-patch — identical in the ordinary case, and different in the one that matters,
-where the published document is already current while the draft is not.
+## Social sync preservado
 
-Editorial fields are never written, on either document. The draft is where the
-editor's work lives, so it is the last place that may be overwritten.
-
-**The read is part of the protection.** A Sanity client does not return drafts
-by default, and neither `perspective: 'published'` nor `perspective: 'drafts'`
-lists them as documents of their own — only `'raw'` does. Measured against the
-live API, everything else returns published documents alone, which would leave
-the reconciliation compiling, passing its tests, and doing nothing. The query
-and the client options that actually work live in `src/social/queries.mjs`, with
-a regression test next to them. Use those; do not hand-roll the read.
-
-### Why social posts cannot be created by hand
-
-The document id is derived from the platform id (`social.instagram.<externalId>`),
-which is what makes deduplication structural. A hand-made document would have no
-platform id, and a duplicate would produce two documents for one post. The
-create template and the duplicate action are therefore removed for that type.
-
-## Articles
-
-Normal draft → **Publish**. The site build reads published documents only.
-
-Slugs are unique: Sanity's slug type validates that no other document already
-uses the value, which is what stops two articles from claiming one URL. It is
-the default behaviour and is not configured here — do not "add" it.
-
-The body offers only the blocks the site can render: paragraph, heading,
-subheading, quote, bulleted and numbered lists, bold, italic, link, image.
-Images require alternative text, in the body and on the cover. Anything beyond
-that list needs a design decision in the site project first.
-
-`category` is a small provisional list (`market`, `hospitality`, `investment`,
-`notes`) stored as stable slugs, so renaming a label never rewrites content.
-Edit `CATEGORIES` in `schemaTypes/article.ts` to change it. The public name of
-the editorial area — Insights, Journal, Perspective or something else — is not
-decided and is deliberately not encoded anywhere in this project.
-
-## Meta integration
-
-**Not implemented.** No Meta app, no OAuth, no token, and no credential stored
-anywhere in this repository.
-
-What exists is the part that does not depend on the answer: normalization, the
-deterministic id, field ownership and the whole decision flow are written and
-tested. `runInstagramSync()` takes every side effect as an injected function,
-so there is no HTTP code in it at all — a test asserts that.
-
-It is blocked on facts nobody has checked yet:
-
-- is the account a professional (Business or Creator) account?
-- is a Facebook Page linked to it?
-- does a Meta Business portfolio exist?
-- therefore **Instagram API with Instagram Login** (no Page required, host
-  `graph.instagram.com`, scope `instagram_business_basic`, 60-day token that
-  must be refreshed) or **Instagram API with Facebook Login for Business**
-  (Page required, allows a longer-lived System User token — longer-lived, but
-  still revocable)?
-
-Answering that decides how the token is stored and renewed, so writing the
-client first would mean writing it twice.
-
-`npm run sync:social` reports the blocked state and exits cleanly. The workflow
-is `workflow_dispatch` only — there is no cron, because a scheduled job that
-fails every six hours teaches everyone to ignore a red Actions tab before the
-sync can fail for a real reason.
-
-## The Sanity project
-
-| | |
-|---|---|
-| Organization | Alexander Ringleb (`o1au82ke3`) |
-| Project | Alexander Ringleb (`jzyfrwem`) |
-| Dataset | `production`, public |
-| Plan | Free — no paid plan selected, no payment method on file |
-
-The project id and dataset name are public identifiers, not secrets; they live
-in `.env` so the configuration stays environmental, and `.env` is git-ignored.
-
-A new Sanity project starts with a temporary trial of paid features. Nothing
-here is built on them, and the Studio features this site does not use are
-switched off in `sanity.config.ts`, so the Studio will not change shape for
-Alexander when the trial ends.
-
-## The hosted Studio
-
-**https://aringleb-cms.sanity.studio** — where Alexander works. It is behind
-Sanity's own login; invite him from the project's members page and he needs no
-account here, no VS Code and no terminal.
-
-`npm run deploy` updates it. The application id is pinned in `sanity.cli.ts`,
-so a deploy updates this Studio rather than quietly publishing a second one at
-another address.
-
-## Pending — needs a human
-
-1. **Open the hosted Studio once and log in**, to confirm the editor experience
-   from a real browser session. Everything else was verified headlessly, but an
-   authenticated Studio session cannot be.
-2. **Invite Alexander** to the project when he should have access.
-3. **Answer the Meta questions above**, before any sync code is written.
-
-Everything else in this project runs today.
+socialPost continua separado do artigo. Os campos de máquina são protegidos
+por src/social/field-ownership.mjs. Title, subtitle, featured e archived são
+editoriais. A sincronização reconcilia campos de máquina no publicado e no draft
+usando perspective raw, sem substituir a curadoria humana. Ausência numa página
+da API não significa exclusão. Capas são copiadas para Sanity. O workflow
+continua manual, sem introduzir outro consumidor da fila de artigos.

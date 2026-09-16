@@ -11,10 +11,17 @@
     "test": "node --test",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test",
-    "sync:social": "node scripts/sync-social.mjs"
+    "sync:social": "node scripts/sync-social.mjs",
+    "ingest": "node scripts/process-ingestion.mjs",
+    "deploy:site": "node scripts/trigger-deploy.mjs",
+    "build:check": "node scripts/check-bundle.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@sanity/client": "^8.6.1",
+    "@sanity/icons": "^5.2.1",
+    "@sanity/themer": "^0.3.13",
+    "@sanity/ui": "^4.0.7",
     "@sanity/vision": "^6.11.0",
     "react": "^19.2.2",
     "react-dom": "^19.2.2",
@@ -22,6 +29,8 @@
     "styled-components": "^6.1.15"
   },
   "devDependencies": {
+    "@sanity/blueprints": "^0.24.0",
+    "@sanity/functions": "^1.7.2",
     "@types/node": "^26.4.0",
     "typescript": "^5.9.3"
   }

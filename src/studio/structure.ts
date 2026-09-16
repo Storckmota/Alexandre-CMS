@@ -33,4 +33,20 @@ export const structure: StructureResolver = (S) =>
             .title('Social Media')
             .defaultOrdering([{field: 'publishedAt', direction: 'desc'}]),
         ),
+
+      S.divider(),
+
+      // The full record behind the "Create article" tool. The tool is where
+      // jobs are started and watched; this is where one is opened to read
+      // everything a run wrote — the transcript it used, the prompt version,
+      // the warnings. Listed last, and behind a divider, because it is
+      // machinery rather than content.
+      S.listItem()
+        .title('Article ingestions')
+        .id('articleIngestions')
+        .child(
+          S.documentTypeList('articleIngestion')
+            .title('Article ingestions')
+            .defaultOrdering([{field: '_createdAt', direction: 'desc'}]),
+        ),
     ])

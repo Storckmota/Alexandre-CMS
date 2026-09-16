@@ -19,6 +19,13 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["schemaTypes/**/*", "src/**/*", "sanity.config.ts", "sanity.cli.ts"],
+  "include": [
+    "schemaTypes/**/*",
+    "src/**/*",
+    "functions/**/*",
+    "sanity.config.ts",
+    "sanity.cli.ts",
+    "sanity.blueprint.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

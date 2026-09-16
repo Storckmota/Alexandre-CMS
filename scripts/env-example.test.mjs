@@ -15,6 +15,7 @@ const source = await readFile(new URL('../.env.example', import.meta.url), 'utf8
 /** Values that are not secrets and are useful as defaults in the template. */
 const ALLOWED_VALUES = {
   SANITY_STUDIO_DATASET: 'production',
+  SANITY_STUDIO_MODE: 'client',
   SANITY_DATASET: 'production',
 }
 
@@ -61,6 +62,7 @@ test('every variable the Studio config reads is documented in the template', () 
   for (const required of [
     'SANITY_STUDIO_PROJECT_ID',
     'SANITY_STUDIO_DATASET',
+    'SANITY_STUDIO_MODE',
     'SANITY_STUDIO_ENABLE_VISION',
   ]) {
     assert.ok(declared.has(required), `${required} is read by the Studio but missing from .env.example`)

@@ -3,7 +3,11 @@ import {defineConfig} from 'sanity'
 import {structureTool} from 'sanity/structure'
 
 import {schemaTypes} from './schemaTypes'
+import {ClientNavbar} from './src/studio/ClientNavbar'
+import {articleIngestionTool} from './src/studio/ingestion/tool'
+import {resolveStudioMode, STUDIO_MODES, toolsForMode} from './src/studio/mode.mjs'
 import {structure} from './src/studio/structure'
+import {aringlebTheme} from './src/studio/theme'
 
 /**
  * Studio configuration.
@@ -41,6 +45,14 @@ if (!projectId) {
  * SANITY_STUDIO_ENABLE_VISION=true while developing, absent for Alexander.
  */
 const enableVision = process.env.SANITY_STUDIO_ENABLE_VISION === 'true'
+const studioMode = resolveStudioMode(process.env.SANITY_STUDIO_MODE)
+
+/**
+ * Types whose documents are created by code, never by a person. Each one
+ * derives its document id from something a hand-made document would not have
+ * — see the schema block below.
+ */
+const MACHINE_CREATED_TYPES = ['socialPost', 'articleIngestion', 'integrationStatus']
 
 export default defineConfig({
   name: 'default',
@@ -48,8 +60,31 @@ export default defineConfig({
 
   projectId,
   dataset,
+  theme: aringlebTheme,
 
-  plugins: [structureTool({structure}), ...(enableVision ? [visionTool()] : [])],
+  plugins: [
+    // "Create article" — the one screen that turns a transcript or an
+    // Instagram link into a reviewable draft. It writes a job document with
+    // the signed-in user's credentials and stops; no Meta or OpenAI key ever
+    // reaches this bundle.
+    articleIngestionTool({mode: studioMode}),
+    ...(studioMode === STUDIO_MODES.ADMIN
+      ? [structureTool({structure}), ...(enableVision ? [visionTool()] : [])]
+      : []),
+  ],
+
+  // The first resolved tool owns `/`. Filtering here also prevents optional
+  // tools from quietly widening the client surface.
+  tools: (previous) => toolsForMode(previous, studioMode, enableVision),
+
+  studio:
+    studioMode === STUDIO_MODES.CLIENT
+      ? {
+          components: {
+            navbar: ClientNavbar,
+          },
+        }
+      : undefined,
 
   /**
    * Studio features this site does not use, switched off.
@@ -72,18 +107,30 @@ export default defineConfig({
   schema: {
     types: schemaTypes,
 
-    // Social posts are created by the sync (or by the one-off seed), never by
-    // hand: a hand-made document would have no externalId, which is the basis
-    // of its document id and of deduplication. Removing the template removes
-    // the "create" affordance for that type.
-    templates: (prev) => prev.filter((template) => template.schemaType !== 'socialPost'),
+    /**
+     * Two types are never created by hand, for the same structural reason:
+     * the document id is derived from something a hand-made document would
+     * not have.
+     *
+     *   socialPost        the platform's externalId, which is what makes
+     *                     deduplication a property of the data
+     *   articleIngestion  an idempotency key, which is what makes running the
+     *                     same job twice safe
+     *
+     * Removing the template removes the "create" affordance. Social posts are
+     * created by the sync, jobs by the Create article tool.
+     */
+    templates: (prev) =>
+      studioMode === STUDIO_MODES.CLIENT
+        ? []
+        : prev.filter((template) => !MACHINE_CREATED_TYPES.includes(template.schemaType)),
   },
 
   document: {
     actions: (prev, context) => {
-      if (context.schemaType !== 'socialPost') return prev
-      // Duplicating would produce a second document for the same externalId
-      // and quietly break the one-document-per-post invariant.
+      if (!MACHINE_CREATED_TYPES.includes(context.schemaType)) return prev
+      // Duplicating would produce a second document for one post, or a second
+      // job pointing at the one article it already made.
       return prev.filter((action) => action.action !== 'duplicate')
     },
   },

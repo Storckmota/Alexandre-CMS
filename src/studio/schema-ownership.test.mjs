@@ -86,6 +86,12 @@ test('archived tells the editor, in the Studio, that the sync never sets it', ()
 
 test('the Studio offers no way to hand-create or duplicate a social post', () => {
   // Both would produce a document that violates one-document-per-externalId.
-  assert.match(configSource, /templates:\s*\(prev\)\s*=>[\s\S]{0,200}socialPost/)
+  //
+  // The config now applies this to a list of types rather than to one name —
+  // articleIngestion needs the same protection, for the same structural reason
+  // — so the check follows the list: socialPost must be in it, and the
+  // templates filter must be driven by it.
+  assert.match(configSource, /const MACHINE_CREATED_TYPES = \[[^\]]*'socialPost'/)
+  assert.match(configSource, /templates:[\s\S]{0,200}MACHINE_CREATED_TYPES\.includes/)
   assert.match(configSource, /action\.action\s*!==\s*'duplicate'/)
 })

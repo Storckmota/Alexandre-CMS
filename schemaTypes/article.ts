@@ -1,5 +1,7 @@
 import {defineArrayMember, defineField, defineType} from 'sanity'
 
+import {ARTICLE_CATEGORIES, DEFAULT_ARTICLE_CATEGORY} from '../src/content/categories.mjs'
+
 /**
  * Article — the editorial document.
  *
@@ -16,15 +18,13 @@ import {defineArrayMember, defineField, defineType} from 'sanity'
  * Provisional taxonomy. The public naming of the editorial area (Insights /
  * Journal / Perspective / ...) is NOT decided yet and is not encoded here.
  * Values are stable slugs, so renaming a label never rewrites stored data.
- * To change the list, edit CATEGORIES only. To remove a value already in use,
- * migrate the affected documents first.
+ *
+ * The list itself lives in src/content/categories.mjs: the ingestion schema
+ * offers exactly these values, and the editorial prompt names them to the
+ * model, and neither of those can import a .ts file. Edit it there. To remove
+ * a value already in use, migrate the affected documents first.
  */
-const CATEGORIES = [
-  {title: 'Miami Market', value: 'market'},
-  {title: 'Hospitality & Operations', value: 'hospitality'},
-  {title: 'Investment & Visas', value: 'investment'},
-  {title: 'Notes', value: 'notes'},
-]
+const CATEGORIES = ARTICLE_CATEGORIES.map((category) => ({...category}))
 
 export const article = defineType({
   name: 'article',
@@ -36,6 +36,15 @@ export const article = defineType({
     {name: 'seo', title: 'Search & sharing'},
   ],
   fields: [
+    defineField({name: "sourceUrl", title: "Original post", type: "url", group: "meta", validation: rule => rule.uri({scheme: ["https"]})}),
+    defineField({name: "outputLanguage", title: "Language", type: "string", group: "meta", options: {list: ["en", "pt", "de"]}}),
+    defineField({name: "ingestionRef", title: "Source submission", type: "reference", to: [{type: "articleIngestion"}], weak: true, readOnly: true, group: "meta"}),
+    defineField({name: "generationProvenance", title: "Generation provenance", type: "object", readOnly: true, group: "meta", fields: [
+      defineField({name: "provider", type: "string"}), defineField({name: "model", type: "string"}),
+      defineField({name: "promptVersion", type: "string"}), defineField({name: "inputHash", type: "string"}),
+      defineField({name: "generatedAt", type: "datetime"}),
+    ]}),
+    defineField({name: "editorialWarnings", title: "Review warnings", type: "array", of: [{name: "editorialWarning", type: "object", fields: [defineField({name: "kind", type: "string", options: {list: ["factual", "editorial"]}}), defineField({name: "message", type: "text"})]}], group: "meta"}),
     defineField({
       name: 'title',
       title: 'Title',
@@ -160,7 +169,7 @@ export const article = defineType({
       type: 'string',
       group: 'meta',
       options: {list: CATEGORIES, layout: 'radio'},
-      initialValue: 'market',
+      initialValue: DEFAULT_ARTICLE_CATEGORY,
       validation: (rule) => rule.required(),
     }),
     defineField({

@@ -4,6 +4,10 @@ node_modules/
 dist/
 .sanity/
 
+# Local task helpers and generated Sanity Function bundles
+.tmp/
+functions/**/.build/
+
 # Local environment. Never commit a filled-in .env — only .env.example.
 .env
 .env.*
