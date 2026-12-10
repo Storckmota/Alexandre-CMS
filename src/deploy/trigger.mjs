@@ -7,15 +7,13 @@
  * and on nothing else.
  *
  * ---------------------------------------------------------------------------
- * What "automatic publishing" means here
+ * What automatic publication means here
  * ---------------------------------------------------------------------------
- * It means: the editor presses Publish, and the site rebuilds without anyone
- * running a command.
- *
- * It does not mean: a model writes something and it goes live. Nothing in the
- * ingestion pipeline can reach this code — a job ends at a draft, and a draft
- * saved, edited or deleted produces no deploy at all. The only thing that
- * triggers a build is a person publishing.
+ * A published article may come from a human Publish action or from the
+ * server-only ingestion policy after every editorial gate passes. This module
+ * deliberately does not care which path produced it: it accepts published
+ * article events and refuses drafts. The Function wraps it with a deterministic
+ * revision receipt so duplicate delivery cannot call the hook twice.
  *
  * ---------------------------------------------------------------------------
  * Why every draft change must be ignored
@@ -76,6 +74,17 @@ export class DeployHookError extends Error {
   }
 }
 
+/** Safe configuration check for diagnostics; it never calls or reveals the URL. */
+export function isValidDeployHookUrl(hookUrl) {
+  if (typeof hookUrl !== 'string' || hookUrl.trim() === '') return false
+  try {
+    const url = new URL(hookUrl)
+    return url.protocol === 'https:' && DEPLOY_HOOK_HOSTS.includes(url.hostname)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Start a build.
  *
@@ -112,7 +121,7 @@ export async function triggerDeploy({
     throw new DeployHookError('VERCEL_DEPLOY_HOOK is not a URL')
   }
 
-  if (url.protocol !== 'https:' || !DEPLOY_HOOK_HOSTS.includes(url.hostname)) {
+  if (!isValidDeployHookUrl(url.toString())) {
     throw new DeployHookError(`VERCEL_DEPLOY_HOOK points at ${url.hostname}, which is not Vercel`)
   }
 

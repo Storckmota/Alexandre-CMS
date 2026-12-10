@@ -16,6 +16,7 @@ test('Blueprint shares its worker only with the single diagnostic document',asyn
 })
 test('Blueprint publication events exclude drafts',()=>{
  const deploy=source.slice(source.indexOf("name: 'article-deploy'"))
- assert.match(deploy,/on: \['publish', 'delete'\]/)
+ assert.match(deploy,/on: \['create', 'update', 'publish', 'delete'\]/)
+ assert.match(deploy,/integration\.publishing/)
  assert.match(deploy,/includeDrafts: false/)
 })

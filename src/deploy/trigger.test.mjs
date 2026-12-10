@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   DeployHookError,
   explainSkip,
+  isValidDeployHookUrl,
   shouldTriggerDeploy,
   triggerDeploy,
 } from './trigger.mjs'
@@ -19,6 +20,13 @@ function recordingFetch({status = 200} = {}) {
   impl.calls = calls
   return impl
 }
+
+test('publishing diagnostics validate the hook shape without calling it', () => {
+  assert.equal(isValidDeployHookUrl(HOOK), true)
+  assert.equal(isValidDeployHookUrl('https://example.com/v1/integrations/deploy/example'), false)
+  assert.equal(isValidDeployHookUrl('not a url'), false)
+  assert.equal(isValidDeployHookUrl(''), false)
+})
 
 // --------------------------------------------------------------- the verdict
 
@@ -36,9 +44,7 @@ test('saving a draft does not', () => {
   assert.match(explainSkip({_id: 'drafts.x', _type: 'article'}), /only shows published/)
 })
 
-test('a generated draft — the whole output of the pipeline — never deploys', () => {
-  // The automation's only product is a draft. So the automation, by
-  // construction, cannot cause a deploy: a human pressing Publish can.
+test('a draft never deploys before either publication path completes', () => {
   assert.equal(
     shouldTriggerDeploy({_id: 'drafts.article.social.instagram.17912345678901234', _type: 'article'}),
     false,

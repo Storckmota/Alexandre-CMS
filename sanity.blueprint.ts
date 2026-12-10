@@ -19,6 +19,7 @@ import {defineBlueprint, defineDocumentFunction} from '@sanity/blueprints'
  *        npx sanity functions env add process-ingestion OPENAI_ARTICLE_MODEL <value>
  *        npx sanity functions env add process-ingestion IG_ACCESS_TOKEN <value>
  *        npx sanity functions env add process-ingestion IG_USER_ID <value>
+ *        npx sanity functions env add process-ingestion ARTICLE_AUTO_PUBLISH true
  *        npx sanity functions env add article-deploy VERCEL_DEPLOY_HOOK <value>
  *
  * A Sanity write token is NOT among them: a function is given one in
@@ -37,10 +38,9 @@ import {defineBlueprint, defineDocumentFunction} from '@sanity/blueprints'
  * and stops. See the claim step in src/ingestion/pipeline.mjs.
  *
  * `article-deploy` watches published articles only. Drafts are excluded, which
- * is what stops an editor's autosave from spending a build a minute — and,
- * since the ingestion pipeline produces nothing but drafts, is also what makes
- * "a model can never put something on the site" structural rather than
- * promised.
+ * stops editor autosaves and pre-publication pipeline writes from starting a
+ * build. A deterministic receipt makes each published revision trigger at
+ * most one Deploy Hook call.
  */
 export default defineBlueprint({
   resources: [
@@ -72,12 +72,12 @@ export default defineBlueprint({
       timeout: 30,
       memory: 1,
       event: {
-        // `publish` and `delete` are the two events that change what the
-        // static build would produce. An update to an already-published
-        // article arrives as `publish` too.
-        on: ['publish', 'delete'],
-        filter: '_type == "article"',
-        projection: '{_id, _type}',
+        // Create/update/publish/delete cover all published-document event
+        // shapes emitted by the runtime. includeDrafts keeps draft autosaves
+        // out; the Function's receipt deduplicates an article revision.
+        on: ['create', 'update', 'publish', 'delete'],
+        filter: '_type == "article" || (_type == "integrationStatus" && _id == "integration.publishing" && status == "queued")',
+        projection: '{_id, _type, _rev, status}',
         includeDrafts: false,
       },
     }),
