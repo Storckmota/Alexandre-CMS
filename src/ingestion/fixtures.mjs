@@ -24,6 +24,8 @@ export function ingestionJob(overrides = {}) {
     _type: 'articleIngestion',
     _rev: 'rev-1',
     sourceType: SOURCE_TYPE.TRANSCRIPT,
+    instagramUrl: 'https://www.instagram.com/reel/Dal4KnxRo1k/',
+    normalizedPermalink: 'https://www.instagram.com/reel/Dal4KnxRo1k/',
     suppliedTranscript: TRANSCRIPT,
     requestedCategory: 'market',
     outputLanguage: 'en',
@@ -114,6 +116,7 @@ export function makeEffects(overrides = {}) {
     generateArticle: [],
     uploadImageFromUrl: [],
     writeArticleDraft: [],
+    publishArticle: [],
     loadTakenSlugs: [],
   }
 
@@ -185,6 +188,12 @@ export function makeEffects(overrides = {}) {
       calls.writeArticleDraft.push(args)
       documents.set(args.document._id, {...args.document, _rev: 'article-rev-1'})
       return {rev: 'article-rev-1'}
+    },
+
+    async publishArticle(args) {
+      calls.publishArticle.push(args)
+      documents.delete(args.document._id)
+      documents.set(args.publishedId, {...args.document, _id: args.publishedId, _rev: 'published-rev-1'})
     },
 
     async loadTakenSlugs(args) {

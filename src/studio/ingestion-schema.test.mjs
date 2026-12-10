@@ -67,11 +67,11 @@ test('no input field is read-only, because repairing one is how a retry starts',
   }
 })
 
-test('the identity fields cannot be retyped', () => {
+test('the permanent job key cannot be retyped while collection mode may be corrected', () => {
   // sourceType decides which path runs and idempotencyKey is the basis of both
   // document ids. Either one changed after the fact detaches a job from the
   // article it already produced.
-  assert.match(byName.get('sourceType').body, /readOnly:\s*true/)
+  assert.doesNotMatch(byName.get('sourceType').body, /readOnly:\s*true/)
   assert.match(byName.get('idempotencyKey').body, /readOnly:\s*true/)
 })
 
@@ -94,9 +94,9 @@ test('requestedCategory offers exactly the categories an article can hold', () =
 })
 
 test('the reference to the produced article is weak', () => {
-  // It points at a draft until a human publishes. A strong reference to a
-  // document that exists only as a draft is a validation error, and would also
-  // refuse to let the article be deleted — which is the editor's call.
+  // It points at a draft until the guarded automatic policy or a human
+  // publishes. The weak reference supports both states and still lets an
+  // editor delete the generated article when necessary.
   assert.match(byName.get('articleRef').body, /weak:\s*true/)
 })
 

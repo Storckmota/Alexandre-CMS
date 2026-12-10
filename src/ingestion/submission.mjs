@@ -143,12 +143,15 @@ export function validateSubmission(input) {
 
   const material = describeMaterial(input)
 
+  // The original Instagram URL is the identity and audit source in both
+  // collection modes. Manual material is a fallback, not an anonymous source.
+  try {
+    parseInstagramUrl(input?.instagramUrl)
+  } catch (error) {
+    add('instagramUrl', error.message)
+  }
+
   if (sourceType === SOURCE_TYPE.INSTAGRAM) {
-    try {
-      parseInstagramUrl(input?.instagramUrl)
-    } catch (error) {
-      add('instagramUrl', error.message)
-    }
     // Nothing else is required here, and that is the point of the Instagram
     // path: the caption and the video are on the post, and the run fetches
     // them. Anything the editor fills in as well becomes the fallback the run
@@ -157,9 +160,6 @@ export function validateSubmission(input) {
       add('suppliedTranscript', 'That is too short to write an article from.')
     }
   } else if (sourceType === SOURCE_TYPE.TRANSCRIPT) {
-    if (hasText(input.instagramUrl)) {
-      try { parseInstagramUrl(input.instagramUrl) } catch (error) { add('instagramUrl', error.message) }
-    }
     if (!material.enough) {
       if (material.shortCaption) {
         // The specific, common case: a photograph and the one line that went
@@ -204,12 +204,11 @@ export function validateSubmission(input) {
 /**
  * The idempotency key for a submission.
  *
- * Instagram jobs derive it from the shortcode, so the same post is always the
- * same job however many times the link is pasted. Transcript jobs cannot —
- * two transcripts about the same evening are two articles — so the caller
- * supplies randomness, generated once when the form opens. That is what makes
- * a double-click harmless: both clicks carry the same key, so the second
- * create lands on the document the first one made.
+ * Client submissions always derive it from the required Instagram shortcode,
+ * including the manual-material path. The same permalink therefore remains
+ * one job and one article. The random transcript key remains only for legacy
+ * non-client callers that do not have an Instagram URL; their caller generates
+ * it once so a double-click still lands on the same document.
  */
 export function idempotencyKeyFor(input, {random} = {}) {
   if (hasText(input?.instagramUrl)) {

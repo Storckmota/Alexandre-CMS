@@ -30,6 +30,7 @@ export const INPUT_FIELDS = Object.freeze([
   'requestedCategory',
   // Off unless the editor asks for it. See `resolveMediaAnalysis`.
   'analyzeMedia',
+  'submissionRevision',
 ])
 
 /** Written by the pipeline. Shown read-only in the Studio. */
@@ -63,6 +64,8 @@ export const MACHINE_FIELDS = Object.freeze([
   'completedAt',
   'lastError',
   'generation',
+  'attentionMessage',
+  'publishedAt',
 ])
 
 /**
@@ -74,7 +77,7 @@ export const MACHINE_FIELDS = Object.freeze([
  * it mid-flight would mean a job whose record describes a run that never
  * happened — re-submit instead, which is cheap.
  */
-export const IMMUTABLE_FIELDS = Object.freeze(['idempotencyKey', 'sourceType'])
+export const IMMUTABLE_FIELDS = Object.freeze(['idempotencyKey', 'submissionRevision'])
 
 /**
  * Machine fields written at most once per job.

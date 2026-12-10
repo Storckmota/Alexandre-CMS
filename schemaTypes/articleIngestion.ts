@@ -6,7 +6,7 @@ import {MEDIA_FILE_TYPE, MEDIA_IMAGE_TYPE, SOURCE_TYPE} from '../src/ingestion/s
 import {STATUS, STATUSES} from '../src/ingestion/states.mjs'
 
 /**
- * ArticleIngestion — one attempt to turn a source into an article draft.
+ * ArticleIngestion — one attempt to turn a source into an article.
  *
  * This is an operational document, not editorial content. It exists so that a
  * run can be started, watched while it happens, understood after it fails, and
@@ -30,8 +30,9 @@ import {STATUS, STATUSES} from '../src/ingestion/states.mjs'
  * the same row — the worker writing progress to the published document while
  * the editor watches a stale draft.
  *
- * The article it produces is a different matter entirely: always a draft,
- * always reviewed by a human, never published by anything here.
+ * The article starts as a fenced draft. It is published only when the explicit
+ * server-side auto-publish policy is enabled and every editorial gate passes;
+ * otherwise the draft remains available for human review.
  */
 
 const SOURCE_TYPES = [
@@ -55,11 +56,10 @@ export const STATUS_LABELS: Record<string, string> = {
   [STATUS.GENERATING]: 'Writing the draft',
   [STATUS.NEEDS_COVER]: 'Draft ready — needs a cover image',
   [STATUS.READY_FOR_REVIEW]: 'Draft ready for review',
+  [STATUS.NEEDS_ATTENTION]: 'Needs your attention',
+  [STATUS.PUBLISHED]: 'Published',
   [STATUS.FAILED]: 'Stopped',
 }
-
-const isInstagram = (context: {document?: {sourceType?: string}}) =>
-  context.document?.sourceType === SOURCE_TYPE.INSTAGRAM
 
 export const articleIngestion = defineType({
   name: 'articleIngestion',
@@ -77,9 +77,8 @@ export const articleIngestion = defineType({
       title: 'Starting from',
       type: 'string',
       group: 'input',
-      readOnly: true,
       options: {list: SOURCE_TYPES, layout: 'radio'},
-      description: 'Set when the job was created. To change it, start a new one.',
+      description: 'How the next run should collect material for this Instagram source.',
       validation: (rule) => rule.required(),
     }),
 
@@ -91,8 +90,7 @@ export const articleIngestion = defineType({
       group: 'input',
       description: 'A post or reel belonging to the connected professional account.',
       validation: (rule) =>
-        rule.custom((value, context) => {
-          if (!isInstagram(context as never) && !value) return true
+        rule.custom((value) => {
           if (typeof value !== 'string' || value.trim() === '') {
             return 'Paste the link to the post or reel.'
           }
@@ -194,6 +192,14 @@ export const articleIngestion = defineType({
       initialValue: false,
       description:
         'Optional. Looks at the cover and suggests alternative text and a list of what is in frame. The suggestion is stored on this job for you to check — it is never added to the article and is never shown to the writing step.',
+    }),
+    defineField({
+      name: 'submissionRevision',
+      title: 'Submission revision',
+      type: 'string',
+      group: 'input',
+      readOnly: true,
+      hidden: true,
     }),
 
     // -------------------------------------------------------------- machine
@@ -399,6 +405,21 @@ export const articleIngestion = defineType({
       readOnly: true,
     }),
     defineField({
+      name: 'publishedAt',
+      title: 'Published',
+      type: 'datetime',
+      group: 'run',
+      readOnly: true,
+    }),
+    defineField({
+      name: 'attentionMessage',
+      title: 'What is needed',
+      type: 'string',
+      group: 'run',
+      readOnly: true,
+      description: 'A safe, actionable request shown in the client history.',
+    }),
+    defineField({
       name: 'lastError',
       title: 'What stopped it',
       type: 'object',
@@ -443,6 +464,7 @@ export const articleIngestion = defineType({
         }),
         defineField({name: 'responseId', title: 'Response id', type: 'string'}),
         defineField({name: 'generatedAt', title: 'Written at', type: 'datetime'}),
+        defineField({name: 'submissionRevision', title: 'Submission revision used', type: 'string'}),
         defineField({
           name: 'articleRev',
           title: 'Draft revision as written',

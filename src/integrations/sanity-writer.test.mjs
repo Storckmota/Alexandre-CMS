@@ -24,8 +24,12 @@ function memoryClient(seed){
     }else if(op.create){
      if(planned.has(op.create._id))throw Object.assign(new Error('conflict'),{statusCode:409})
      const d={...op.create,_rev:'rev-'+ ++counter};planned.set(d._id,d);touched.push(d)
+    }else if(op.delete){
+     if(!planned.has(op.delete.id))throw Object.assign(new Error('not found'),{statusCode:404})
+     planned.delete(op.delete.id);touched.push({_id:op.delete.id})
     }else throw Error('Unexpected mutation')
    }
+   docs.clear()
    for(const [id,d]of planned)docs.set(id,d)
    return structuredClone(options.returnFirst===false || Array.isArray(input)?touched:touched[0])
   },
@@ -74,4 +78,25 @@ test('successful transaction returns own revisions and permits completion',async
  assert.equal(written.rev,c.docs.get(draft._id)._rev)
  await e.patchJob({id:'job',set:{status:'ready_for_review'}})
  assert.equal(c.docs.get('job').status,'ready_for_review')
+})
+test('publishing is one fenced transaction and is idempotent',async()=>{
+ const c=memoryClient(seed()),e=createIngestionEffects({client:c})
+ await claim(e)
+ const written=await e.writeArticleDraft({document:draft,jobId:'job'})
+ await e.publishArticle({
+  document:draft,
+  draftRevision:written.rev,
+  jobId:'job',
+  publishedId:'article.example',
+  publishedAt:'2026-09-16T12:00:00.000Z',
+  generation:{submissionRevision:'submission-1'},
+ })
+ assert.equal(c.docs.has(draft._id),false)
+ assert.equal(c.docs.get('article.example').title,'Generated')
+ assert.equal(c.docs.get('job').status,'published')
+ assert.equal(c.docs.get('job').articleRef._ref,'article.example')
+ await assert.rejects(
+  ()=>e.publishArticle({document:draft,draftRevision:written.rev,jobId:'job',publishedId:'article.example'}),
+  error=>error.code==='article_already_published',
+ )
 })

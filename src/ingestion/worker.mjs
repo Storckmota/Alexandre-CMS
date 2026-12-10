@@ -33,6 +33,7 @@ import {describeKey, readOpenAiConfig} from '../integrations/openai.mjs'
 import {OUTCOME, runIngestionJob} from './pipeline.mjs'
 import {safeLogger} from './redact.mjs'
 import {IN_FLIGHT_STATUSES, STATUS} from './states.mjs'
+import {autoPublishEnabled} from './auto-publish.mjs'
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
@@ -64,6 +65,7 @@ export function buildWorkerContext({env = process.env, fetchImpl = globalThis.fe
     articleWriter,
     imageDescriber,
     logger,
+    autoPublish: autoPublishEnabled(env),
     effects: createIngestionEffects({
       client,
       instagram,
@@ -113,7 +115,7 @@ export async function processJobById({context, id, options}) {
     effects: context.effects,
     sha256,
     logger: context.logger,
-    options,
+    options: {autoPublish: context.autoPublish === true, ...options},
   })
 }
 
@@ -137,7 +139,7 @@ export async function processQueue({context, limit = 5, options} = {}) {
         effects: context.effects,
         sha256,
         logger: context.logger,
-        options,
+        options: {autoPublish: context.autoPublish === true, ...options},
       })),
     })
   }

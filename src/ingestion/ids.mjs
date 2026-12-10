@@ -93,9 +93,9 @@ export function idempotencyKeyFromIngestionId(id) {
 /**
  * The id of the article a job produces.
  *
- * Always a draft id. The automation has no way to address a published article,
- * which is how "never publish programmatically" stops being a rule and starts
- * being a property of the code: there is no function here that returns one.
+ * The draft id used for the guarded write phase. Publication, when explicitly
+ * enabled server-side, derives the paired published id separately and only
+ * after the editorial gates pass.
  *
  * Two shapes, because the two paths have different natural identities:
  *
@@ -107,10 +107,10 @@ export function buildArticleDraftId(job) {
 }
 
 /**
- * The published id the draft would become, for comparison only.
+ * The published id paired with the guarded draft.
  *
- * Nothing in this project writes to it. It exists so the pipeline can ask "has
- * a human already published the article this job made?" and stop.
+ * The pipeline uses it both to detect an article that already exists and, only
+ * after every server-side auto-publish gate passes, as the publication target.
  */
 export function buildArticlePublishedId(job) {
   const key = job?.idempotencyKey

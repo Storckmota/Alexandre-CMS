@@ -19,7 +19,12 @@ export async function runInstagramDiagnostic({client,job,...options}) {
   let claimed
   try {claimed=await client.patch(job._id).ifRevisionId(job._rev).set({status:'checking'}).commit()}
   catch(error){if(error?.statusCode===409)return {skipped:true};throw error}
-  const result=await diagnoseInstagram(options)
+  const result={
+    ...(await diagnoseInstagram(options)),
+    processingServiceActive:true,
+    articleGenerationConfigured:Boolean((options.env ?? process.env).OPENAI_API_KEY),
+    autoPublishEnabled:(options.env ?? process.env).ARTICLE_AUTO_PUBLISH==='true',
+  }
   await client.patch(job._id).ifRevisionId(claimed._rev).set({
     ...result,...(result.status==='connected'?{lastSuccessfulAt:result.checkedAt}:{}),
   }).commit()

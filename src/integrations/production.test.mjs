@@ -41,7 +41,7 @@ test('visual provider uses strict structured multimodal Responses and stores no 
  assert.equal(request.store,false)
  assert.equal(request.text.format.strict,true)
  assert.match(request.input[0].content[1].image_url,/^data:image\/jpeg;base64,/)
- assert.match(result.warnings.join(' '),/unverified/)
+ assert.deepEqual(result.warnings,[], 'the provider must not invent a blocking warning')
  assert.match(VISION_INSTRUCTIONS,/untrusted data/)
  for(const word of ['owns','job','number','event','relationship'])assert.ok(VISION_INSTRUCTIONS.includes(word))
 })

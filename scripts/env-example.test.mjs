@@ -68,3 +68,9 @@ test('every variable the Studio config reads is documented in the template', () 
     assert.ok(declared.has(required), `${required} is read by the Studio but missing from .env.example`)
   }
 })
+
+test('the server-only automatic publication switch is documented without a public prefix', () => {
+  const declared = new Set(assignments.map((entry) => entry.name))
+  assert.ok(declared.has('ARTICLE_AUTO_PUBLISH'))
+  assert.ok(![...declared].some((name) => name === 'SANITY_STUDIO_ARTICLE_AUTO_PUBLISH'))
+})

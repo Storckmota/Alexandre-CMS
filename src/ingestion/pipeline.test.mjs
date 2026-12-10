@@ -86,7 +86,7 @@ test('the draft it writes is a draft, and is a valid article', async () => {
 
   const {document} = effects.calls.writeArticleDraft[0]
   assert.equal(document._id, 'drafts.article.ingestion.tr-9f2c4a6e1b3d4f50')
-  assert.ok(document._id.startsWith('drafts.'), 'the automation may only ever write a draft')
+  assert.ok(document._id.startsWith('drafts.'), 'generation must write a draft before any publish decision')
   assert.equal(document._type, 'article')
   assert.equal(document.title, 'The maintenance is the product')
   assert.equal(document.slug.current, 'the-maintenance-is-the-product')
@@ -520,8 +520,8 @@ test('a run never writes an editor-owned field', async () => {
 
 test('nothing in the source can talk the run into publishing', async () => {
   // A prompt injection reaches the model as data; whatever it says, the write
-  // path has no published id to write to. This is the structural half of that
-  // promise, checked here rather than argued about.
+  // path still writes the fenced draft first. Publication is decided later by
+  // server-side gates, never by instructions embedded in the source.
   const effects = makeEffects()
   await run(
     ingestionJob({

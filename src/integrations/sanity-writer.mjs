@@ -10,9 +10,9 @@
  *   which is turned into `false` rather than an exception, because losing a
  *   race is a normal outcome and not an error.
  *
- *   THE ARTICLE ID IS ALWAYS A DRAFT. `writeArticleDraft` refuses anything
- *   else. The pipeline already guarantees it; this is the second lock on the
- *   same door, at the only point where a write actually leaves the process.
+ *   GENERATION ALWAYS WRITES A DRAFT. `writeArticleDraft` refuses anything
+ *   else. Publication is a separate conditional transaction that is available
+ *   only after the server-side policy and editorial gates pass.
  *
  *   THE COVER IS COPIED ONCE. Sanity deduplicates assets by content hash, so a
  *   repeat upload returns the existing asset — but the job records the id
@@ -179,6 +179,55 @@ export function createIngestionEffects({
           throw new IngestionError('article_owned_by_editor', {
             stage: STAGE.WRITE,
             detail: `draft ${_id} changed under the run`,
+            cause: error,
+          })
+        }
+        throw error
+      }
+    },
+
+    /**
+     * Publish the just-written draft and close the job in one transaction.
+     * The no-op fence on the draft makes deletion conditional on the exact
+     * revision returned by writeArticleDraft, protecting a human edit made in
+     * the final publication window.
+     */
+    async publishArticle({document, draftRevision, jobId, publishedId, publishedAt, generation}) {
+      if (!isDraftId(document?._id) || !draftRevision || !publishedId) {
+        throw new Error('automatic publication requires a fenced draft and published id')
+      }
+      if (await client.getDocument(publishedId)) {
+        throw new IngestionError('article_already_published', {stage: STAGE.WRITE})
+      }
+      const jobRev = revisions.get(jobId)
+      if (!jobRev) throw new Error('Worker does not own this job')
+
+      const {_id, _rev, _createdAt, _updatedAt, ...fields} = document
+      const published = {...fields, _id: publishedId, _type: 'article'}
+      try {
+        const transaction = client
+          .transaction()
+          .patch(_id, (patch) => patch.ifRevisionId(draftRevision).set({_autoPublishFence: publishedAt}))
+          .create(published)
+          .delete(_id)
+          .patch(jobId, (patch) =>
+            patch
+              .ifRevisionId(jobRev)
+              .set({
+                status: 'published',
+                completedAt: publishedAt,
+                publishedAt,
+                generation,
+                articleRef: {_type: 'reference', _ref: publishedId, _weak: true},
+              })
+              .unset(['lockedAt', 'attentionMessage']),
+          )
+        await transaction.commit({visibility: 'sync'})
+      } catch (error) {
+        if (isRevisionConflict(error)) {
+          throw new IngestionError('article_owned_by_editor', {
+            stage: STAGE.WRITE,
+            detail: `draft ${_id} changed before automatic publication`,
             cause: error,
           })
         }

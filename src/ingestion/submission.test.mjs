@@ -18,6 +18,7 @@ const RANDOM = '9f2c4a6e1b3d4f50'
 function transcriptSubmission(overrides = {}) {
   return {
     sourceType: SOURCE_TYPE.TRANSCRIPT,
+    instagramUrl: 'https://www.instagram.com/reel/Dal4KnxRo1k/',
     suppliedTranscript:
       'So the thing nobody says about the condo market here is that the maintenance is the product.',
     requestedCategory: 'market',
@@ -148,9 +149,9 @@ test('an editor cannot smuggle a machine field into a submission', () => {
 test('a submission becomes a queued job with a derived id', () => {
   const document = buildIngestionDocument(transcriptSubmission(), {random: RANDOM})
   assert.equal(document._type, 'articleIngestion')
-  assert.equal(document._id, 'ingestion.tr-9f2c4a6e1b3d4f50')
+  assert.equal(document._id, 'ingestion.ig-Dal4KnxRo1k')
   assert.equal(document.status, STATUS.QUEUED)
-  assert.equal(document.idempotencyKey, 'tr-9f2c4a6e1b3d4f50')
+  assert.equal(document.idempotencyKey, 'ig-Dal4KnxRo1k')
   assert.equal(document.attempts, 0)
 })
 
@@ -160,10 +161,10 @@ test('a double-click lands on one document, because both clicks carry one key', 
   assert.equal(first._id, second._id)
 })
 
-test('two separate submissions of the same transcript are two jobs', () => {
+test('two separate submissions for the same Instagram source are one job', () => {
   const first = buildIngestionDocument(transcriptSubmission(), {random: RANDOM})
   const second = buildIngestionDocument(transcriptSubmission(), {random: 'aaaabbbbccccdddd'})
-  assert.notEqual(first._id, second._id)
+  assert.equal(first._id, second._id)
 })
 
 test('the same Instagram link is always the same job, whatever shape it was pasted in', () => {
@@ -197,7 +198,7 @@ test('nothing beyond the editor’s own fields reaches the document', () => {
     {...transcriptSubmission(), _id: 'attacker-chosen', somethingElse: true},
     {random: RANDOM},
   )
-  assert.equal(document._id, 'ingestion.tr-9f2c4a6e1b3d4f50')
+  assert.equal(document._id, 'ingestion.ig-Dal4KnxRo1k')
   assert.equal(document.somethingElse, undefined)
 })
 

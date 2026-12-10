@@ -265,6 +265,9 @@ export function validateImageSuggestion(value) {
     altSuggestion:value.altSuggestion?.trim().slice(0,160) || null,
     visualElements:value.visualElements.slice(0,12).map(v=>v.slice(0,80)),
     notes:value.notes.slice(0,6).map(v=>v.slice(0,200)),
-    warnings:[...value.warnings.slice(0,5).map(v=>v.slice(0,200)),'Visual suggestions are unverified. Check the image before using them; never use them as article facts.'],
+    // The permanent caution belongs in the UI/schema description. This array
+    // carries only unresolved findings, because any entry here is a hard
+    // automatic-publication gate.
+    warnings:value.warnings.slice(0,6).map(v=>v.slice(0,200)),
   }
 }

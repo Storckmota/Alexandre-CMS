@@ -36,9 +36,9 @@ export const article = defineType({
     {name: 'seo', title: 'Search & sharing'},
   ],
   fields: [
-    defineField({name: "sourceUrl", title: "Original post", type: "url", group: "meta", validation: rule => rule.uri({scheme: ["https"]})}),
-    defineField({name: "outputLanguage", title: "Language", type: "string", group: "meta", options: {list: ["en", "pt", "de"]}}),
-    defineField({name: "ingestionRef", title: "Source submission", type: "reference", to: [{type: "articleIngestion"}], weak: true, readOnly: true, group: "meta"}),
+    defineField({name: "sourceUrl", title: "Original post", type: "url", group: "meta", validation: rule => rule.required().uri({scheme: ["https"]})}),
+    defineField({name: "outputLanguage", title: "Language", type: "string", group: "meta", validation: rule => rule.required().regex(/^[a-z]{2}(-[A-Za-z]{2,8})?$/)}),
+    defineField({name: "ingestionRef", title: "Source submission", type: "reference", to: [{type: "articleIngestion"}], weak: true, readOnly: true, group: "meta", validation: rule => rule.required()}),
     defineField({name: "generationProvenance", title: "Generation provenance", type: "object", readOnly: true, group: "meta", fields: [
       defineField({name: "provider", type: "string"}), defineField({name: "model", type: "string"}),
       defineField({name: "promptVersion", type: "string"}), defineField({name: "inputHash", type: "string"}),

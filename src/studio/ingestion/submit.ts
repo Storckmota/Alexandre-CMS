@@ -1,6 +1,7 @@
 import type {SanityClient} from '@sanity/client'
 
 import {buildIngestionId} from '../../ingestion/ids.mjs'
+import {canSupplement, STATUS} from '../../ingestion/states.mjs'
 import {
   MEDIA_FILE_TYPE,
   MEDIA_IMAGE_TYPE,
@@ -47,7 +48,7 @@ export interface IngestionFormState {
 
 export function emptyForm(submissionKey: string): IngestionFormState {
   return {
-    sourceType: SOURCE_TYPE.TRANSCRIPT,
+    sourceType: SOURCE_TYPE.INSTAGRAM,
     instagramUrl: '',
     suppliedCaption: '',
     suppliedTranscript: '',
@@ -92,6 +93,7 @@ export function validateForm(form: IngestionFormState) {
     preferredCover: form.coverFile ? {asset: {_ref: 'pending'}} : undefined,
     requestedCategory: form.requestedCategory,
     outputLanguage: form.outputLanguage,
+    submissionRevision: form.submissionKey,
   })
 }
 
@@ -105,7 +107,7 @@ export function validateForm(form: IngestionFormState) {
 export async function submitIngestion(
   client: SanityClient,
   form: IngestionFormState,
-): Promise<{id: string; created: boolean}> {
+): Promise<{id: string; created: boolean; updated?: boolean; blockedStatus?: string}> {
   // The document id is knowable before anything is uploaded, so an
   // already-submitted job — the same reel pasted twice, a double-click that
   // beat the disabled button — costs nothing and returns the existing row.
@@ -117,8 +119,9 @@ export async function submitIngestion(
       {random: form.submissionKey},
     ),
   )
-  if (await client.getDocument(plannedId)) {
-    return {id: plannedId, created: false}
+  const existing = await client.getDocument<Record<string, unknown> & {_rev?: string; status?: string}>(plannedId)
+  if (existing && !canSupplement(existing)) {
+    return {id: plannedId, created: false, updated: false, blockedStatus: existing.status}
   }
 
   const sourceMedia = []
@@ -126,7 +129,7 @@ export async function submitIngestion(
   for (const [index, file] of form.mediaFiles.entries()) {
     const asset = await client.assets.upload('file', file, {filename: file.name})
     sourceMedia.push({
-      _key: `media-${index}`,
+      _key: `media-${form.submissionKey.slice(0, 12)}-${index}`,
       _type: MEDIA_FILE_TYPE,
       asset: {_type: 'reference', _ref: asset._id},
     })
@@ -159,13 +162,51 @@ export async function submitIngestion(
       outputLanguage: form.outputLanguage,
       editorialNotes: form.editorialNotes.trim() || undefined,
       analyzeMedia: form.analyzeMedia,
+      submissionRevision: form.submissionKey,
     },
     {random: form.submissionKey},
+  ) as Record<string, any> & {_id: string}
+
+  if (!existing) {
+    await client.createIfNotExists(document as never)
+    return {id: document._id, created: true}
+  }
+
+  if (!existing._rev) throw new Error('The existing job has no revision.')
+
+  // A corrective submission only adds or deliberately changes editor-owned
+  // fields. Empty controls never erase useful material already on the job.
+  const nextMedia = sourceMedia.length > 0
+    ? [...((existing.sourceMedia as unknown[]) ?? []), ...sourceMedia]
+    : existing.sourceMedia
+  const candidates: Record<string, unknown> = {
+    sourceType: document.sourceType,
+    requestedCategory: document.requestedCategory,
+    outputLanguage: document.outputLanguage,
+    analyzeMedia: document.analyzeMedia,
+    ...(document.suppliedCaption ? {suppliedCaption: document.suppliedCaption} : {}),
+    ...(document.suppliedTranscript ? {suppliedTranscript: document.suppliedTranscript} : {}),
+    ...(document.editorialNotes ? {editorialNotes: document.editorialNotes} : {}),
+    ...(nextMedia ? {sourceMedia: nextMedia} : {}),
+    ...(preferredCover ? {preferredCover} : {}),
+  }
+  const changed = Object.fromEntries(
+    Object.entries(candidates).filter(
+      ([key, value]) => JSON.stringify(existing[key]) !== JSON.stringify(value),
+    ),
   )
 
-  await client.createIfNotExists(document as never)
+  if (Object.keys(changed).length === 0) {
+    return {id: plannedId, created: false, updated: false, blockedStatus: existing.status}
+  }
 
-  return {id: document._id, created: true}
+  await client
+    .patch(plannedId)
+    .ifRevisionId(existing._rev)
+    .set({...changed, submissionRevision: form.submissionKey, status: STATUS.QUEUED})
+    .commit({visibility: 'sync'})
+
+  return {id: document._id, created: false, updated: true}
 }
 
 export {MEDIA_FILE_TYPE, MEDIA_IMAGE_TYPE, SOURCE_TYPE}

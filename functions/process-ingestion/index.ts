@@ -9,6 +9,7 @@ import {createImageDescriber} from '../../src/integrations/openai-vision.mjs'
 import {createTranscriber} from '../../src/integrations/openai-transcribe.mjs'
 import {createIngestionEffects} from '../../src/integrations/sanity-writer.mjs'
 import {runIngestionJob} from '../../src/ingestion/pipeline.mjs'
+import {autoPublishEnabled} from '../../src/ingestion/auto-publish.mjs'
 import {safeLogger} from '../../src/ingestion/redact.mjs'
 
 /**
@@ -81,6 +82,7 @@ export const handler = documentEventHandler<{_id: string}>(async ({context, even
     }),
     sha256,
     logger,
+    options: {autoPublish: autoPublishEnabled(process.env)},
   })
 
   // One line per run. Nothing from the transcript, the article or a credential

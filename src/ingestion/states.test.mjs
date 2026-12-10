@@ -34,8 +34,10 @@ test('the statuses are exactly the ones the model calls for', () => {
       'fetching_source',
       'generating',
       'input_required',
+      'needs_attention',
       'needs_cover',
       'needs_input',
+      'published',
       'queued',
       'ready_for_review',
       'transcribing',
@@ -44,13 +46,9 @@ test('the statuses are exactly the ones the model calls for', () => {
   )
 })
 
-test('no status carries the editorial published/draft fact', () => {
-  // That belongs to Sanity, on the article, decided by a human pressing
-  // Publish. A status called "published" here would be a second source of
-  // truth for it, and the two would eventually disagree.
-  for (const status of STATUSES) {
-    assert.doesNotMatch(status, /publish|live|online/i)
-  }
+test('published is an operational receipt and is terminal', () => {
+  assert.ok(STATUSES.includes(STATUS.PUBLISHED))
+  for (const status of STATUSES) assert.equal(canTransition(STATUS.PUBLISHED, status), false)
 })
 
 test('the happy path is walkable end to end', () => {

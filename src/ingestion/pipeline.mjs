@@ -29,18 +29,17 @@
  *                    checkpointed so a failed write costs one write, not one
  *                    article
  *   7. cover         the editor's image, or the reel's own thumbnail
- *   8. write         one draft, never a published document, never over a human
- *                    — guarded on the revision this run read, so a person who
+ *   8. write         one fenced draft, never over a human — guarded on the
+ *                    revision this run read, so a person who
  *                    started editing between the check and the write keeps
  *                    their words
- *   9. finish        ready_for_review, or needs_cover when there is no image
- *
- * Nothing here publishes. There is no code path that writes to a published
- * article id — `buildArticleDraftId` is the only id-producing function the
- * write step is given.
+ *   9. gate          keep the safe draft unless server-side auto-publish is
+ *                    explicitly enabled and every editorial gate passes
+ *  10. finish        publish transactionally, or ask for actionable input
  */
 
 import {isHumanEdited, mapGeneratedArticleToSanity} from './article-mapper.mjs'
+import {decideAutoPublish} from './auto-publish.mjs'
 import {IngestionError, NEEDS_INPUT_CODES, STAGE, toStoredError} from './errors.mjs'
 import {validateGeneratedArticle, warningsOf, ARTICLE_JSON_SCHEMA, ARTICLE_SCHEMA_NAME} from './generated-article.mjs'
 import {buildArticleDraftId, buildArticlePublishedId, draftIdFor} from './ids.mjs'
@@ -89,6 +88,7 @@ export const LOOKUP = Object.freeze({
 })
 
 const noopLogger = {info() {}, warn() {}, error() {}}
+const PUBLISHING_STATUS_ID = 'integration.publishing'
 
 function requireEffects(effects, names) {
   for (const name of names) {
@@ -112,7 +112,7 @@ function hasText(value) {
  * @param {(value: string) => string} args.sha256
  * @param {(ms: number) => Promise<void>} [args.sleep]
  * @param {object} [args.logger]
- * @param {{regenerate?: boolean}} [args.options]
+ * @param {{regenerate?: boolean, autoPublish?: boolean}} [args.options]
  */
 export async function runIngestionJob({
   job,
@@ -186,7 +186,7 @@ export async function runIngestionJob({
       const publishedId = job.articleRef._ref
       if (await effects.loadDocument(publishedId)) throw new IngestionError("article_already_published", {stage: STAGE.WRITE})
       const draft = await effects.loadDocument(draftIdFor(publishedId))
-      if (draft && !options.regenerate) {
+      if (draft && !options.regenerate && job.generation?.submissionRevision === job.submissionRevision) {
         await finish({advance, job, publishedId, now, coverMissing: !draft.coverImage?.asset, coverAltMissing: Boolean(draft.coverImage?.asset) && !draft.coverImage?.alt, generation: job.generation})
         return {outcome: OUTCOME.IDEMPOTENT, articleId: publishedId}
       }
@@ -195,6 +195,7 @@ export async function runIngestionJob({
     const source = await resolveSource({job, effects, logger, sleep, now})
     if (Object.keys(source.patch).length > 0) {
       await effects.patchJob({id: jobId, set: assertNoInputFields(source.patch, jobId)})
+      job = {...job, ...source.patch}
     }
 
     // ---- 3. Idempotency: has this job already produced an article? --------
@@ -213,7 +214,7 @@ export async function runIngestionJob({
     }
 
     const existingDraft = await effects.loadDocument(draftId)
-    if (existingDraft && !options.regenerate) {
+    if (existingDraft && !options.regenerate && job.generation?.submissionRevision === job.submissionRevision) {
       logger.info(`ingestion ${jobId}: article already drafted; finishing without writing`)
       await finish({
         advance,
@@ -249,6 +250,7 @@ export async function runIngestionJob({
     // `resolveTranscript` reads it back rather than sending the audio again.
     if (transcript.transcribed && transcript.text) {
       await effects.patchJob({id: jobId, set: {normalizedTranscript: transcript.text, transcriptionKey}})
+      job = {...job, normalizedTranscript: transcript.text, transcriptionKey}
     }
 
     // ---- 7. The cover -----------------------------------------------------
@@ -266,7 +268,17 @@ export async function runIngestionJob({
     // Optional, off unless the editor asked for it, and structurally unable to
     // affect the article: the result is patched onto the job and is never part
     // of `generationSource`.
-    await resolveMediaAnalysis({job, source, effects, logger, sleep, advance, now, jobId})
+    const mediaAnalysis = await resolveMediaAnalysis({
+      job,
+      source,
+      effects,
+      logger,
+      sleep,
+      advance,
+      now,
+      jobId,
+    })
+    if (mediaAnalysis) job = {...job, mediaAnalysis}
 
     // ---- 6. Generation ----------------------------------------------------
     await advance(STATUS.GENERATING, {
@@ -345,17 +357,52 @@ export async function runIngestionJob({
       usage: response?.usage ?? undefined,
       // The revision as written. Anything else later means a person edited it.
       articleRev: written?.rev ?? null,
+      submissionRevision: job.submissionRevision ?? null,
     }
 
-    await finish({
-      advance,
+    const publishingStatus =
+      options.autoPublish === true
+        ? await effects.loadDocument(PUBLISHING_STATUS_ID)
+        : null
+    const publication = decideAutoPublish({
+      enabled: options.autoPublish === true,
       job,
-      publishedId,
-      now,
-      coverMissing,
-      coverAltMissing,
-      generation,
+      article: document,
+      warnings: generation.warnings,
+      visualWarnings: mediaAnalysis?.warnings ?? job.mediaAnalysis?.warnings ?? [],
+      publishingReady:
+        publishingStatus?.status === 'connected' &&
+        publishingStatus?.publishingConfigured === true,
     })
+
+    if (publication.publish) {
+      if (typeof effects.publishArticle !== 'function') {
+        throw new IngestionError('write_failed', {
+          stage: STAGE.WRITE,
+          detail: 'automatic publication is enabled but publishArticle is unavailable',
+        })
+      }
+      await effects.publishArticle({
+        document,
+        draftRevision: written?.rev,
+        jobId,
+        publishedId,
+        publishedAt: now().toISOString(),
+        generation,
+      })
+    } else {
+      await finish({
+        advance,
+        job,
+        publishedId,
+        now,
+        coverMissing,
+        coverAltMissing,
+        generation,
+        status: publication.status,
+        attentionMessage: publication.message,
+      })
+    }
 
     logger.info(
       `ingestion ${jobId}: drafted ${publishedId}`,
@@ -366,7 +413,7 @@ export async function runIngestionJob({
     return {
       outcome: OUTCOME.COMPLETED,
       articleId: publishedId,
-      status: coverMissing || coverAltMissing ? STATUS.NEEDS_COVER : STATUS.READY_FOR_REVIEW,
+      status: publication.status,
       warnings: generation.warnings,
     }
   } catch (error) {
@@ -638,21 +685,20 @@ async function resolveMediaAnalysis({job, source, effects, logger, sleep, advanc
     return analysis
   } catch (error) {
     logger.warn(`ingestion ${jobId}: the image could not be described; carrying on`)
+    const analysis = {
+      imageKey: image.key,
+      altSuggestion: null,
+      visualElements: [],
+      notes: [],
+      warnings: ['The image could not be described. Write the alternative text by hand.'],
+      model: null,
+      generatedAt: now().toISOString(),
+    }
     await effects.patchJob({
       id: jobId,
-      set: {
-        mediaAnalysis: {
-          imageKey: image.key,
-          altSuggestion: null,
-          visualElements: [],
-          notes: [],
-          warnings: ['The image could not be described. Write the alternative text by hand.'],
-          model: null,
-          generatedAt: now().toISOString(),
-        },
-      },
+      set: {mediaAnalysis: analysis},
     })
-    return null
+    return analysis
   }
 }
 
@@ -840,13 +886,14 @@ async function resolveCover({job, source, effects, logger, sleep, jobId}) {
 }
 
 /** Step 9 — record the end state. The only two ways a run finishes well. */
-async function finish({advance, job, publishedId, now, coverMissing, coverAltMissing, generation}) {
+async function finish({advance, job, publishedId, now, coverMissing, coverAltMissing, generation, status, attentionMessage}) {
   const needsCover = coverMissing || coverAltMissing
   const set = {
     completedAt: now().toISOString(),
     articleRef: {_type: 'reference', _ref: publishedId, _weak: true},
   }
   if (generation) set.generation = generation
+  if (attentionMessage) set.attentionMessage = attentionMessage
 
-  await advance(needsCover ? STATUS.NEEDS_COVER : STATUS.READY_FOR_REVIEW, set, ['lockedAt'])
+  await advance(status || (needsCover ? STATUS.NEEDS_COVER : STATUS.READY_FOR_REVIEW), set, ['lockedAt'])
 }

@@ -5,10 +5,9 @@
  * be started, watched, understood after it failed, and retried — and so that
  * two runs of the same job cannot both write an article.
  *
- * What is deliberately NOT here: `published` and `draft`. Sanity already owns
- * that fact for the article this job produces, and a second copy of it would
- * be a second source of truth. A job ends at `ready_for_review`; whether the
- * article it made is live is answered by Sanity, by a human pressing Publish.
+ * `published` is recorded only after the same transaction creates the
+ * published article. It is an operational receipt for the client history,
+ * never an independent editorial switch.
  */
 
 /** Every status a job may hold. */
@@ -30,6 +29,10 @@ export const STATUS = Object.freeze({
   NEEDS_COVER: 'needs_cover',
   /** Done. A draft is waiting for a human. */
   READY_FOR_REVIEW: 'ready_for_review',
+  /** A draft exists, but an editorial gate prevents automatic publication. */
+  NEEDS_ATTENTION: 'needs_attention',
+  /** The article and this receipt were committed in the same transaction. */
+  PUBLISHED: 'published',
   /** Stopped on an error. Retryable or not — see `lastError.retryable`. */
   FAILED: 'failed',
 })
@@ -78,9 +81,15 @@ export const ALLOWED_TRANSITIONS = Object.freeze({
   // records a warning instead. FAILED stays reachable for everything else.
   [STATUS.ANALYZING_MEDIA]: Object.freeze([STATUS.GENERATING, STATUS.FAILED]),
 
-  // Generation either finishes the job or finishes the text and leaves the
-  // cover open. It never publishes and never skips review.
-  [STATUS.GENERATING]: Object.freeze([STATUS.READY_FOR_REVIEW, STATUS.NEEDS_COVER, STATUS.FAILED]),
+  // Generation either leaves a safe draft for review/repair or, when the
+  // server-only policy is enabled and every gate passes, publishes it.
+  [STATUS.GENERATING]: Object.freeze([
+    STATUS.READY_FOR_REVIEW,
+    STATUS.NEEDS_COVER,
+    STATUS.NEEDS_ATTENTION,
+    STATUS.PUBLISHED,
+    STATUS.FAILED,
+  ]),
 
   // A missing cover is an editorial gap, not a failure: the draft exists and
   // is reviewable. Re-queueing is how a newly attached cover gets picked up.
@@ -89,6 +98,8 @@ export const ALLOWED_TRANSITIONS = Object.freeze({
   // Terminal for the pipeline. Regeneration is a separate, explicit action
   // (see `regenerate` in the Studio tool), never something a retry does.
   [STATUS.READY_FOR_REVIEW]: Object.freeze([]),
+  [STATUS.NEEDS_ATTENTION]: Object.freeze([STATUS.QUEUED]),
+  [STATUS.PUBLISHED]: Object.freeze([]),
 
   // Retry. Guarded by `lastError.retryable` in `assertRetryable`, not here:
   // this table says what is structurally possible, that check says what is wise.
@@ -115,6 +126,7 @@ export const REQUEUEABLE_STATUSES = Object.freeze([
   STATUS.LEGACY_INPUT_REQUIRED,
   STATUS.INPUT_REQUIRED,
   STATUS.NEEDS_COVER,
+  STATUS.NEEDS_ATTENTION,
 ])
 
 export class InvalidTransitionError extends Error {
@@ -149,7 +161,7 @@ export function isInFlight(status) {
 
 /** True when a job has finished and produced something a human can review. */
 export function isReviewable(status) {
-  return status === STATUS.READY_FOR_REVIEW || status === STATUS.NEEDS_COVER
+  return [STATUS.READY_FOR_REVIEW, STATUS.NEEDS_COVER, STATUS.NEEDS_ATTENTION].includes(status)
 }
 
 /**
@@ -165,4 +177,10 @@ export function canRequeue(job) {
   if (!REQUEUEABLE_STATUSES.includes(status)) return false
   if (status === STATUS.FAILED) return job?.lastError?.retryable === true
   return true
+}
+
+/** May a new submission complement this job without replacing machine work? */
+export function canSupplement(job) {
+  if ([STATUS.INPUT_REQUIRED, STATUS.LEGACY_INPUT_REQUIRED, STATUS.NEEDS_COVER, STATUS.NEEDS_ATTENTION].includes(job?.status)) return true
+  return job?.status === STATUS.FAILED && job?.lastError?.retryable === true
 }

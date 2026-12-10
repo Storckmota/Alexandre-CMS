@@ -8,5 +8,9 @@ export const integrationStatus = defineType({
     defineField({name:'accountFound',title:'Professional account found',type:'boolean',readOnly:true}),
     defineField({name:'checkedAt',title:'Last checked',type:'datetime',readOnly:true}),
     defineField({name:'lastSuccessfulAt',title:'Last successful check',type:'datetime',readOnly:true}),
+    defineField({name:'processingServiceActive',title:'Processing service active',type:'boolean',readOnly:true}),
+    defineField({name:'articleGenerationConfigured',title:'Article generation configured',type:'boolean',readOnly:true}),
+    defineField({name:'autoPublishEnabled',title:'Automatic publication enabled',type:'boolean',readOnly:true}),
+    defineField({name:'publishingConfigured',title:'Publishing connection configured',type:'boolean',readOnly:true}),
   ],
 })
