@@ -1,46 +1,34 @@
 import {Box, Button, Card, Stack, Text} from '@sanity/ui'
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {useClient} from 'sanity'
-const ID = 'integration.instagram'
-const LABELS: Record<string,string> = {
-  queued:'Waiting for the server to check Instagram', checking:'Checking Instagram',
-  connected:'Instagram connected — account found', not_configured:'Instagram is not configured',
-  invalid:'Instagram connection rejected — renew the connection',
-  account_mismatch:'The connected account does not match a professional account',
-  unavailable:'Instagram could not be checked. Try again later',
-}
-type Diagnostic = {_id:string;_rev:string;status:string;_updatedAt?:string;checkedAt?:string;lastSuccessfulAt?:string}
-export function InstagramStatus() {
+
+import {
+  automationMessage,
+  isAutomationCheckStale,
+} from './automation-status.mjs'
+
+const PROCESSING_ID = 'integration.instagram'
+const PUBLISHING_ID = 'integration.publishing'
+
+type Diagnostic = {_id:string;_rev:string;status:string;_updatedAt?:string;checkedAt?:string;processingServiceActive?:boolean;articleGenerationConfigured?:boolean;autoPublishEnabled?:boolean;publishingConfigured?:boolean}
+
+export function InstagramStatus({canWrite}:{canWrite:boolean}) {
   const client=useClient({apiVersion:'2026-08-01'})
-  const [value,setValue]=useState<Diagnostic|null>(null)
+  const [values,setValues]=useState<Diagnostic[]>([])
   const [error,setError]=useState('')
   const checking=useRef(false)
-  const refresh=useCallback(async()=>{try{setValue((await client.getDocument<Diagnostic>(ID))??null)}catch{setError('Could not read the connection status.')}},[client])
-  useEffect(()=>{
-    void refresh()
-    const sub=client.listen('*[_id == $id]',{id:ID}).subscribe({next:()=>void refresh(),error:()=>setError('Connection status updates paused. Refresh to check.')})
-    return ()=>sub.unsubscribe()
-  },[client,refresh])
-  const check=async()=>{
-    if(checking.current) return
-    checking.current=true
-    setError('')
-    try {
-      const existing=await client.getDocument<Diagnostic>(ID)
-      if(existing) await client.patch(ID).ifRevisionId(existing._rev).set({status:'queued'}).commit()
-      else await client.createIfNotExists({_id:ID,_type:'integrationStatus',status:'queued'})
-      await refresh()
-    }catch{setError('Could not request a check. Refresh and try again.')}
-    finally{checking.current=false}
-  }
-  const pending=value?.status==='queued'||value?.status==='checking'
-  const stale=Boolean(value?._updatedAt && Date.now()-Date.parse(value._updatedAt)>10*60*1000)
-  return <Card padding={3} border radius={2}><Stack gap={3}>
-    <Text size={1}>{value ? LABELS[value.status] || 'Connection not checked' : 'Instagram has not been checked yet'}</Text>
-    <Text size={0} muted>Last successful check: {value?.lastSuccessfulAt ? new Date(value.lastSuccessfulAt).toLocaleString() : 'none'}. Manual material works independently of this connection.</Text>
-    <Text size={0} muted>If renewal is needed, ask the administrator to reconnect the professional account through Meta and update the server connection. Never paste credentials here.</Text>
-    {pending ? <Text size={0} muted>If this stays waiting, the server worker has not been activated or did not finish.</Text> : null}
-    {error ? <Card padding={2} radius={2} role="alert" tone="critical"><Text size={0}>{error}</Text></Card> : null}
-    <Box><Button text="Check Instagram connection" mode="ghost" onClick={check} disabled={pending&&!stale}/></Box>
+  const refresh=useCallback(async()=>{try{setValues(await client.fetch(`*[_id in $ids]{_id,_rev,status,_updatedAt,checkedAt,processingServiceActive,articleGenerationConfigured,autoPublishEnabled,publishingConfigured}`,{ids:[PROCESSING_ID,PUBLISHING_ID]}));setError('')}catch{setError('Could not read automation status.')}},[client])
+  useEffect(()=>{void refresh();const sub=client.listen('*[_id in $ids]',{ids:[PROCESSING_ID,PUBLISHING_ID]}).subscribe({next:()=>void refresh()});return()=>sub.unsubscribe()},[client,refresh])
+  const processing=values.find(value=>value._id===PROCESSING_ID)??null
+  const publishing=values.find(value=>value._id===PUBLISHING_ID)??null
+  const message=automationMessage(processing,publishing)
+  const pending=values.some(value=>value.status==='queued'&&!isAutomationCheckStale(value))
+  const check=async()=>{if(checking.current||!canWrite)return;checking.current=true;setError('');try{for(const id of [PROCESSING_ID,PUBLISHING_ID]){const existing=await client.getDocument<Diagnostic>(id);if(existing)await client.patch(id).ifRevisionId(existing._rev).set({status:'queued'}).commit();else await client.createIfNotExists({_id:id,_type:'integrationStatus',status:'queued'})}await refresh()}catch{setError('Could not request an automation check. Refresh and try again.')}finally{checking.current=false}}
+  return <Card padding={4} border radius={3} tone={message.tone as 'critical'|'caution'|'positive'}><Stack gap={3}>
+    <Text size={1} weight="semibold">{message.text}</Text>
+    <Text size={0} muted>Checks are performed by the server and never reveal credentials. Instagram is only marked connected after the official API confirms the professional account.</Text>
+    {message.text==='Processing service is not active'?<Text size={0}>Contact the administrator.</Text>:null}
+    {error?<Card padding={2} radius={2} role="alert" tone="critical"><Text size={0}>{error}</Text></Card>:null}
+    <Box><Button text={pending?'Checking automation…':'Check automation'} mode="ghost" onClick={check} disabled={!canWrite||pending}/></Box>
   </Stack></Card>
 }

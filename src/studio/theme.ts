@@ -15,6 +15,8 @@ export const ARINGLEB_COLORS = Object.freeze({
 export const aringlebTheme = buildTheme({
   accent: ARINGLEB_COLORS.pine,
   text: ARINGLEB_COLORS.text,
-  background: {light: ARINGLEB_COLORS.surface, dark: ARINGLEB_COLORS.pineDeep},
+  // The client layout forces light. Keeping the fallback dark palette light as
+  // well prevents the login shell flashing black before that layout mounts.
+  background: {light: ARINGLEB_COLORS.surface, dark: ARINGLEB_COLORS.surface},
   contrast: 95,
 })

@@ -6,14 +6,12 @@ const source = await readFile(new URL('./IngestionTool.tsx', import.meta.url), '
 const history = await readFile(new URL('./useIngestions.ts', import.meta.url), 'utf8')
 const navbar = await readFile(new URL('../ClientNavbar.tsx', import.meta.url), 'utf8')
 
-test('draft and job-detail intents require the admin capability', () => {
-  assert.match(source, /showAdminLinks && row\.articleId/)
-  assert.match(source, /showAdminLinks \? \([\s\S]{0,300}type: 'articleIngestion'/)
-  assert.match(source, /tool\.options\?\.mode === 'admin'/)
+test('the client workflow contains no document editor intents', () => {
+  assert.doesNotMatch(source, /IntentLink|intent="edit"|type: 'articleIngestion'/)
 })
 
 test('attempt counts stay out of the client surface', () => {
-  assert.match(source, /showAdminLinks && typeof row\.attempts/)
+  assert.doesNotMatch(source, /row\.attempts|lockedAt/)
 })
 
 test('the client navbar has account logout but no document controls', () => {
@@ -22,10 +20,11 @@ test('the client navbar has account logout but no document controls', () => {
   assert.doesNotMatch(navbar, /SearchButton|CreateButton|renderDefault/)
 })
 
-test('recent jobs still refresh initially, live, and manually', () => {
+test('recent articles refresh initially, live, and manually', () => {
   assert.match(history, /refresh\(\)/)
   assert.match(history, /\.listen<IngestionRow>/)
   assert.match(history, /next: \(\) => \{[\s\S]{0,80}refresh\(\)/)
+  assert.match(source, /Recent articles/)
   assert.match(source, /text="Refresh" onClick=\{refresh\}/)
 })
 

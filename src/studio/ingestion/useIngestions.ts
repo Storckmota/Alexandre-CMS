@@ -17,6 +17,7 @@ import {useClient} from 'sanity'
 export const INGESTIONS_QUERY = `*[_type == "articleIngestion"] | order(_createdAt desc)[0...30]{
   _id,
   _createdAt,
+  _updatedAt,
   status,
   sourceType,
   instagramUrl,
@@ -28,6 +29,8 @@ export const INGESTIONS_QUERY = `*[_type == "articleIngestion"] | order(_created
   attempts,
   lockedAt,
   completedAt,
+  publishedAt,
+  attentionMessage,
   lastError,
   "articleId": articleRef._ref,
   "warnings": generation.warnings
@@ -41,6 +44,7 @@ export interface IngestionWarning {
 export interface IngestionRow {
   _id: string
   _createdAt: string
+  _updatedAt?: string
   status: string
   sourceType: string
   instagramUrl?: string
@@ -52,6 +56,8 @@ export interface IngestionRow {
   attempts?: number
   lockedAt?: string
   completedAt?: string
+  publishedAt?: string
+  attentionMessage?: string
   lastError?: {
     stage?: string
     code?: string

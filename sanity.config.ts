@@ -4,6 +4,7 @@ import {structureTool} from 'sanity/structure'
 
 import {schemaTypes} from './schemaTypes'
 import {ClientNavbar} from './src/studio/ClientNavbar'
+import {ClientLayout} from './src/studio/ClientLayout'
 import {articleIngestionTool} from './src/studio/ingestion/tool'
 import {resolveStudioMode, STUDIO_MODES, toolsForMode} from './src/studio/mode.mjs'
 import {structure} from './src/studio/structure'
@@ -52,7 +53,7 @@ const studioMode = resolveStudioMode(process.env.SANITY_STUDIO_MODE)
  * derives its document id from something a hand-made document would not have
  * — see the schema block below.
  */
-const MACHINE_CREATED_TYPES = ['socialPost', 'articleIngestion', 'integrationStatus']
+const MACHINE_CREATED_TYPES = ['socialPost', 'articleIngestion', 'integrationStatus', 'siteDeployReceipt']
 
 export default defineConfig({
   name: 'default',
@@ -63,10 +64,10 @@ export default defineConfig({
   theme: aringlebTheme,
 
   plugins: [
-    // "Create article" — the one screen that turns a transcript or an
-    // Instagram link into a reviewable draft. It writes a job document with
-    // the signed-in user's credentials and stops; no Meta or OpenAI key ever
-    // reaches this bundle.
+    // "Create article" is the one client screen. It uploads the supplied
+    // assets and writes a job with the signed-in user's credentials, then the
+    // server-side Function decides between draft and gated publication. No
+    // Meta or OpenAI key ever reaches this bundle.
     articleIngestionTool({mode: studioMode}),
     ...(studioMode === STUDIO_MODES.ADMIN
       ? [structureTool({structure}), ...(enableVision ? [visionTool()] : [])]
@@ -81,6 +82,7 @@ export default defineConfig({
     studioMode === STUDIO_MODES.CLIENT
       ? {
           components: {
+            layout: ClientLayout,
             navbar: ClientNavbar,
           },
         }
@@ -103,12 +105,16 @@ export default defineConfig({
   scheduledDrafts: {enabled: false},
   scheduledPublishing: {enabled: false},
   variants: {enabled: false},
+  // Studio 6.11 resolves the quoted promotional card through the remote
+  // Studio Announcements subsystem. Client mode disables that supported
+  // subsystem; admin mode retains release notes for developers.
+  announcements: {enabled: studioMode !== STUDIO_MODES.CLIENT},
 
   schema: {
     types: schemaTypes,
 
     /**
-     * Two types are never created by hand, for the same structural reason:
+     * Operational types are never created by hand, for the same structural reason:
      * the document id is derived from something a hand-made document would
      * not have.
      *
