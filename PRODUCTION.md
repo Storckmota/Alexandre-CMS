@@ -1,175 +1,217 @@
-# Operação de produção
+# Operação e ativação de produção
 
-## Worker e ativação pendente
+## Estado atual
 
-A opção preparada é **Sanity Document Functions**. Nenhum worker Vercel ou
-segundo consumidor foi instalado. O CLI é ferramenta explícita de manutenção.
+**Code ready / production activation pending.** O manifesto declara duas Sanity
+Functions, mas nenhuma Stack implantada foi confirmada para este projeto e não
+foi executado smoke test com provedores reais. Não trate a automação como ativa
+até concluir todas as etapas deste documento.
 
-A CLI autenticada acessou o serviço Blueprint, validou o manifesto e não
-encontrou stacks. Isso não comprova execução implantada ou saldo de quotas.
-O teste local de filtro não substitui um smoke test com provedores reais.
+- `process-ingestion`: coleta Instagram, transcrição, geração e gates de
+  publicação.
+- `article-deploy`: diagnóstico do hook e rebuild após mudança publicada.
+- nenhum worker Vercel adicional deve consumir a mesma fila;
+- `npm run ingest` é manutenção local explícita, não um segundo worker para
+  deixar rodando em paralelo.
 
-A [tabela oficial](https://www.sanity.io/pricing), consultada em 15/09/2026,
-lista 500 mil invocações e 20 mil GB-segundos mensais por organização em
-Free/Growth. Free não permite excedente de compute. A
-[documentação de Functions](https://www.sanity.io/docs/functions/functions-introduction)
-permite até 900 segundos. O worker reserva 2 GB e 900 segundos: uma execução
-no limite consome 1.800 GB-segundos. Confirme plano, entitlement e saldo real em
-**Usage → Compute** da organização antes da ativação. Os limites publicados
-não são uma medição do saldo desta conta.
+Não faça deploy, não crie Stack e não habilite cobrança sem autorização
+explícita do responsável pelo projeto.
 
-## Configurar Sanity, Meta, OpenAI e Vercel
-
-1. Sanity: confirme acesso, plano e compute. Crie/selecione uma única stack
-   pelo CLI instalado, revise sanity blueprints plan e implante o manifesto.
-   Não execute o consumidor CLI da fila em paralelo com a Function.
-2. Meta: conecte a conta Business/Creator via Instagram Login oficial, com
-   instagram_business_basic. Obtenha/renove o token pelas telas administrativas
-   da Meta; configure IG_ACCESS_TOKEN somente no servidor. IG_USER_ID deve
-   corresponder à conta profissional. Escolha IG_API_VERSION suportada.
-3. OpenAI: configure chave de projeto e limites de gasto; selecione
-   OPENAI_ARTICLE_MODEL compatível com Responses/Structured Outputs e
-   OPENAI_TRANSCRIBE_MODEL (padrão gpt-transcribe). OPENAI_VISION_MODEL é
-   opcional e usa o modelo de artigo quando ausente.
-4. Website Vercel: mantenha o build Vite atual e saída dist; configure apenas
-   os identificadores Sanity públicos. Crie um Deploy Hook para a branch de
-   produção e coloque a URL secreta somente na Function article-deploy.
-5. Configure as variáveis no ambiente das Functions ou pelo comando instalado
-   sanity functions env add. Não coloque segredos no Studio, Git, logs ou
-   histórico do terminal. Um valor no .env local não chega à Function.
-6. Studio Vercel: projeto separado, raiz CMS, framework Other, npm run build,
-   saída dist. vercel.json fornece fallback SPA. Configure apenas variáveis
-   públicas do Studio e use `SANITY_STUDIO_MODE=client` na superfície entregue
-   a Alexander. Adicione a origem real https://<studio-project>.vercel.app
-   e o domínio próprio ao CORS do Sanity com credenciais. Valide login e URL
-   interna direta antes de transferir o editor. Preserve o Studio Sanity atual.
+## Onde cada configuração pertence
 
 | Ambiente | Variáveis |
 |---|---|
-| Studio público | SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET, SANITY_STUDIO_MODE=client |
-| Build administrativo controlado | SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET, SANITY_STUDIO_MODE=admin, SANITY_STUDIO_ENABLE_VISION=true opcional |
-| Function ingestion | OPENAI_API_KEY, OPENAI_ARTICLE_MODEL, OPENAI_TRANSCRIBE_MODEL, OPENAI_VISION_MODEL opcional, IG_ACCESS_TOKEN, IG_USER_ID, IG_API_VERSION |
-| Function article-deploy | VERCEL_DEPLOY_HOOK |
-| Worker local/externo | SANITY_PROJECT_ID, SANITY_DATASET, SANITY_WRITE_TOKEN |
-| Website build, identificadores públicos | SANITY_PROJECT_ID, SANITY_DATASET, SANITY_API_VERSION |
+| Studio público | `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, `SANITY_STUDIO_MODE=client` |
+| Build administrativo controlado | as anteriores, `SANITY_STUDIO_MODE=admin`, `SANITY_STUDIO_ENABLE_VISION=true` opcional |
+| Function `process-ingestion` | `OPENAI_API_KEY`; `IG_ACCESS_TOKEN` e `IG_USER_ID` para importação automática; `ARTICLE_AUTO_PUBLISH`; modelos/versão opcionais |
+| Function `article-deploy` | `VERCEL_DEPLOY_HOOK` |
+| Worker local de manutenção | `SANITY_PROJECT_ID`, `SANITY_DATASET`, `SANITY_WRITE_TOKEN` |
+| Website | identificadores públicos do Sanity, sem token de escrita |
 
-Functions recebem o cliente de escrita por context.clientOptions. Não configure
-outro token nelas. Nenhum token de escrita pertence ao frontend ou ao website.
+Variáveis opcionais de `process-ingestion`, quando o default do código for
+aceitável: `IG_API_VERSION`, `OPENAI_ARTICLE_MODEL`,
+`OPENAI_TRANSCRIBE_MODEL` e `OPENAI_VISION_MODEL`.
 
-## Operar os dois modos do Studio
+O runtime fornece o cliente de escrita às Functions por `context.clientOptions`.
+Não configure `SANITY_WRITE_TOKEN` nelas. Nunca coloque `OPENAI_API_KEY`,
+`IG_ACCESS_TOKEN`, `VERCEL_DEPLOY_HOOK` ou outro segredo no projeto Vercel do
+Studio, em `.env.example`, no Git ou em variável com prefixo
+`SANITY_STUDIO_`.
 
-O modo client é o padrão quando `SANITY_STUDIO_MODE` não existe. Ele registra
-somente a ferramenta `ingestion`; por isso `/` resolve para Create article,
-`/ingestion` suporta refresh e uma rota antiga não pode montar Structure. A
-navbar client mantém a sessão e logout, mas remove busca e criação genérica.
+## Pré-requisitos humanos
 
-O modo admin é ativado por variável de build, sem mudança de código ou de
-dataset. Ele registra Create article primeiro, Structure depois e Vision apenas
-quando explicitamente habilitado. Use-o para abrir drafts, revisar e publicar.
+1. Confirmar no Sanity o plano, a disponibilidade de Functions, o saldo de
+   compute e quem pode criar/implantar a Stack.
+2. Confirmar uma conta Instagram Business/Creator conectada pelo fluxo oficial
+   Instagram Login com `instagram_business_basic`.
+3. Criar uma chave de projeto OpenAI com limites de gasto apropriados.
+4. Criar um Deploy Hook Vercel para a branch de produção do website.
+5. Escolher um post/Reel controlado da conta profissional e uma capa com alt
+   verificável para o smoke test.
+
+O diagnóstico só informa **Instagram connected** depois que a API oficial
+confirma token, conta e tipo profissional. A existência de uma variável não é
+suficiente.
+
+## Implantar exatamente uma Stack
+
+Os comandos abaixo são documentação; não foram executados nesta entrega. Use o
+CLI do projeto e substitua placeholders apenas no ambiente autorizado.
+
+Se ainda não houver configuração local/Stack, inicialize uma única vez:
 
 ```powershell
-# Local
-$env:SANITY_STUDIO_MODE='client'; npm run dev
-$env:SANITY_STUDIO_MODE='admin'; npm run dev
-
-# Bundle
-$env:SANITY_STUDIO_MODE='client'; npm run build
-$env:SANITY_STUDIO_MODE='admin'; npm run build
+npx sanity blueprints init . --blueprint-type ts --stack-name <STACK_NAME> --project-id <PROJECT_ID>
 ```
 
-Como variáveis `SANITY_STUDIO_*` são públicas, nunca coloque tokens nelas. O
-modo não altera roles e não deve ser descrito como barreira de segurança. A
-aparência clara é tematizada como principal; a preferência light/dark continua
-persistida pelo Sanity por usuário, e o dark usa pine profundo.
+Se a Stack já existir, selecione-a em vez de criar outra:
 
-Antes de conceder acesso, siga [CLIENT-ACCESS.md](CLIENT-ACCESS.md). Para revogar,
-remova a identidade correta em Manage > Project > Members; mudar o modo do
-bundle não revoga acesso ao Content Lake.
+```powershell
+npx sanity blueprints config --edit --project-id <PROJECT_ID> --stack <STACK_NAME_OR_ID>
+```
 
-## Caminho automático
+Revise o plano e, somente após aprovação explícita, implante:
 
-Em Create article, escolha Instagram automatically, cole o link de post/Reel,
-selecione categoria/idioma e envie. Capa, caption, transcrição e observações são
-fallbacks opcionais. O link é normalizado sem visita; a API oficial consulta
-somente a conta conectada, com paginação limitada.
+```powershell
+npx sanity blueprints plan --stack <STACK_NAME_OR_ID>
+npx sanity blueprints deploy --stack <STACK_NAME_OR_ID> --message "Enable Aringleb article automation"
+npx sanity blueprints info --stack <STACK_NAME_OR_ID> --verbose
+```
 
-Transcrição manual prevalece sempre; capa enviada prevalece sobre thumbnail.
-Sem transcrição manual, Reel/vídeo suportado vai ao GPT Transcribe, que processa
-o áudio do contêiner. Não existe dependência oculta de transcoding. Arquivos
-incompatíveis ou grandes demais pedem material manual. A capa é copiada para
-Sanity; a URL temporária não fica como referência permanente.
+`--stack` seleciona uma Stack existente; não cria outra quando o nome não é
+encontrado. Não execute dois consumidores da fila.
 
-Check Instagram connection enfileira um diagnóstico server-side. A tela mostra
-configuração, token/conta e última verificação bem-sucedida, sem receber token.
-Renove a conexão pela Meta, atualize o segredo do servidor e teste novamente.
-Uma checagem parada em waiting indica worker inativo/falho, não token válido.
+## Configurar variáveis das Functions
 
-## Fallback manual
+As Functions precisam existir em uma Stack implantada antes de `functions env
+add`. Os valores abaixo são placeholders, não credenciais reais.
 
-Escolha Manual material. Cole caption em Original caption e transcrição no
-campo próprio. Opcionalmente anexe um áudio/vídeo, capa, link original e orientação.
+```powershell
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion OPENAI_API_KEY "<OPENAI_API_KEY>"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion IG_ACCESS_TOKEN "<IG_ACCESS_TOKEN>"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion IG_USER_ID "<IG_USER_ID>"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion ARTICLE_AUTO_PUBLISH "true"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> article-deploy VERCEL_DEPLOY_HOOK "<VERCEL_DEPLOY_HOOK>"
+```
 
-Caption precisa de pelo menos 240 caracteres ou transcrição de 40; são limites
-mínimos de contexto, não prova de completude factual. Áudio/vídeo também pode
-servir de fonte. Imagem ou caption curta sozinhas não geram artigo.
+Somente quando for necessário substituir os defaults:
 
-O modo Instagram aceita o mesmo material e continua quando Meta falha ou não
-encontra o post. Para um job needs_input, abra Details, complete o material e
-use Try again. Reenviar o mesmo link encontra o mesmo job sem substituir seus
-dados. Documentos legados input_required continuam utilizáveis.
+```powershell
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion IG_API_VERSION "<SUPPORTED_VERSION>"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion OPENAI_ARTICLE_MODEL "<MODEL>"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion OPENAI_TRANSCRIBE_MODEL "<MODEL>"
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion OPENAI_VISION_MODEL "<MODEL>"
+```
 
-## Revisar, publicar e chegar ao site
+Verifique apenas os nomes; o CLI não mostra os valores:
 
-Abra o draft. Confira fonte, voz de Alexander, avisos, título, categoria, slug,
-excerpt, body, data, featured, SEO, capa e alt. As sugestões visuais ficam no job:
-revise e copie/edite manualmente um alt adequado. Não use a imagem para afirmar
-identidade, local, data, propriedade, cargo, números, eventos ou relações.
+```powershell
+npx sanity functions env list --stack <STACK_NAME_OR_ID> process-ingestion
+npx sanity functions env list --stack <STACK_NAME_OR_ID> article-deploy
+npx sanity blueprints info --stack <STACK_NAME_OR_ID> --verbose
+```
 
-needs_cover significa que o texto existe: acrescente capa/alt **no artigo**.
-Retry não substitui draft humano. O estado operacional não vira published;
-a publicação do documento article no Sanity é a fonte dessa informação.
+Evite colar valores reais em documentos, issues, logs ou transcrições de
+terminal. Use o mecanismo seguro de operação adotado pela organização.
 
-Salvar draft não inicia deploy. Depois de Publish humano, article-deploy faz
-POST ao hook. O build lê somente article publicado, exclui drafts/releases
-e gera /insights/<slug>/, metadados e listagem. Falha na leitura do Sanity
-interrompe o build e preserva o deploy anterior. Remoção/unpublish também
-precisa de rebuild para retirar a página estática.
+## Política de publicação automática
 
-## Retry e recuperação de locks
+`ARTICLE_AUTO_PUBLISH=true` é lida apenas no servidor. Ela não ignora os gates:
 
-Claim e cada progresso usam revisão condicional. O draft e a revisão do job são
-gravados na mesma transação. O writer reconfirma que não há artigo publicado;
-revisões humanas diferentes são recusadas. Um worker antigo não escreve depois
-que outra revisão assume o job.
+- a origem precisa ser um permalink Instagram válido e resolvido no job;
+- precisa existir legenda completa, transcrição ou áudio/vídeo transcrito;
+- título, slug, excerpt, corpo, categoria e idioma precisam ser válidos;
+- capa e alt precisam existir e passar os limites do schema;
+- warnings factuais ou visuais não resolvidos impedem publicação;
+- artigo publicado prévio ou edição humana no draft impedem sobrescrita;
+- draft, documento publicado e estado do job são protegidos por revisões e
+  gravados pela transação apropriada.
 
-Transcrição usa fingerprint da mídia; capa usa asset Sanity; geração usa
-fingerprint de entradas/prompt e saída validada; análise usa o asset. Checkpoints
-concluídos são reutilizados. Se o processo morrer entre a resposta de um provedor
-e a gravação do checkpoint, existe uma janela incerta: inspecione antes do retry.
-Não há promessa de cobrança exatamente uma vez em falhas remotas.
+Quando todos os gates passam, o job fica **Published**. Caso contrário, o draft
+é preservado quando aplicável, o histórico mostra **Needs your attention** e
+nenhum deploy é solicitado.
 
-Recuperação explícita: npm run ingest -- --stale, pare workers CLI locais,
-aguarde ao menos 30 minutos de um lockedAt válido e execute
-npm run ingest -- --requeue <jobId>. Revisões alteradas impedem recuperação.
-Não existe bypass --force nem recuperação automática por timer.
+Para desativar a publicação automática sem remover as Functions:
 
-## Smoke test controlado real — obrigatório e pendente
+```powershell
+npx sanity functions env add --stack <STACK_NAME_OR_ID> process-ingestion ARTICLE_AUTO_PUBLISH "false"
+```
 
-Com credenciais e exatamente um worker ativo:
+Para remover a configuração e voltar ao default seguro (draft):
 
-1. Confira diagnóstico Instagram, stack/deployment, conta e saldo de compute.
-   Registre horários e IDs, nunca credenciais.
-2. Envie um Reel conhecido da conta, com capa e alt revisados. Confirme retorno
-   imediato à fila, transcrição, um draft e nenhum deploy.
-3. Reenvie o link: deve existir apenas um job/artigo.
-4. Teste caption/transcrição manual, link inacessível com fallback e link sem
-   material. Os dois primeiros geram drafts; o último solicita contexto.
-5. Edite um draft e tente retry: preserve a edição humana. Revise sugestões visuais.
-6. Um humano publica um artigo controlado. Confira hook/build, listagem,
-   /insights/<slug>/, compartilhamento e ausência de drafts.
-7. Salve nova alteração em draft: nenhum build. Retry de publicado: sem geração.
-8. Registre uso dos provedores, warnings, URL e deployment. Eventual remoção do
-   artigo de teste deve ser editorial e confirmada no site após rebuild.
+```powershell
+npx sanity functions env remove --stack <STACK_NAME_OR_ID> process-ingestion ARTICLE_AUTO_PUBLISH
+```
 
-Não publique fixtures locais. No website, npm run build:fixtures escreve apenas
-.qa-insights; o plugin recusa fixtures em produção/CI.
+Depois confirme com `functions env list`. Não destrua a Stack como forma de
+desligar apenas a autopublicação.
+
+## Modos e acesso
+
+O build entregue ao cliente usa `SANITY_STUDIO_MODE=client`. Esse modo força o
+tema claro, abre Create article e remove Structure, Vision, busca, criação
+genérica, releases e anúncios. O modo `admin` preserva as ferramentas editoriais
+para o desenvolvedor.
+
+A interface não é autorização:
+
+- Free + Administrator: consegue enviar, mas recebe acesso administrativo
+  amplo;
+- Growth + Editor: consegue enviar com papel mais adequado, ainda com escrita
+  ampla no dataset;
+- Viewer: somente leitura, sem upload e sem criação de `articleIngestion`;
+- um Viewer só poderia enviar por um portal/API server-side separado e
+  autenticado, arquitetura que este projeto não cria.
+
+Veja [CLIENT-ACCESS.md](CLIENT-ACCESS.md) antes de convidar alguém.
+
+## Smoke test controlado de produção
+
+Execute somente depois de Stack, variáveis e autorização estarem confirmadas.
+
+1. Rode `blueprints info`, `functions env list` para ambas as Functions e abra
+   `blueprints logs --watch --stack <STACK_NAME_OR_ID>`. Registre IDs e horários,
+   nunca valores de credenciais.
+2. No Studio client com uma conta Editor/Administrator, clique **Check
+   automation**. Confirme **Automation ready**. Se o Instagram falhar, valide a
+   conta profissional e o token pela Meta; não aceite “variável existe” como
+   prova.
+3. Envie um post/Reel conhecido da conta, com material suficiente, capa e alt.
+   Confirme a sequência Waiting → Collecting material/Transcribing → Writing
+   article → Published.
+4. No Sanity, confirme exatamente um `articleIngestion`, um `article` publicado,
+   nenhum draft duplicado e um único `siteDeployReceipt` para a revisão.
+5. Na Vercel, confirme exatamente uma chamada/deployment disparado pelo hook.
+   Depois verifique a listagem e `/insights/<slug>/` no site publicado.
+6. Reenvie o mesmo permalink sem alteração. Confirme que job, artigo e deploy
+   não duplicam.
+7. Teste fallback: use um link que a conta conectada não encontra e forneça uma
+   legenda completa ou transcrição. Confirme publicação única a partir do
+   material fornecido.
+8. Teste cada trava separadamente: legenda curta/imagem isolada, falta de capa,
+   falta de alt e warning factual. Confirme **Needs your attention**, draft
+   preservado quando aplicável e zero chamadas ao Deploy Hook.
+9. Edite manualmente um draft de teste antes de reenviar. Confirme que a edição
+   não é sobrescrita e que o job pede atenção.
+10. Desative `ARTICLE_AUTO_PUBLISH`, envie uma fixture controlada e confirme
+    draft/Ready for review sem publicação e sem deploy. Reative somente após a
+    decisão operacional.
+
+Resultado de aceite mínimo: Function realmente executada, diagnóstico oficial
+confirmado, artigo publicado uma vez, site reconstruído uma vez e gates negativos
+comprovados. Até lá, o estado continua **code ready / production activation
+pending**.
+
+## Recuperação e observabilidade
+
+```powershell
+npx sanity blueprints logs --watch --stack <STACK_NAME_OR_ID>
+npm run ingest -- --stale
+npm run ingest -- --requeue <JOB_ID>
+```
+
+Antes de requeue manual, pare qualquer worker CLI, aguarde pelo menos 30 minutos
+do `lockedAt` e inspecione o job. Revisões condicionais impedem tomar um lock
+ativo, e checkpoints evitam repetir trabalho quando possível. Não existe bypass
+`--force` nem promessa de cobrança exatamente uma vez entre resposta remota e
+checkpoint.

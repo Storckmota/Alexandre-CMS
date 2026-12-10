@@ -52,32 +52,26 @@ e [Users CLI](https://www.sanity.io/docs/cli-reference/users).
 | Plano | Papel | Pode enviar o job atual? | Escopo e decisão |
 |---|---|---:|---|
 | Free | Viewer | Não | Somente leitura; não cria `articleIngestion` nem assets. |
-| Free | Administrator | Sim, em princípio | Escreve/publica e administra todo o projeto. É amplo demais; não conceder sem decisão explícita. |
-| Growth | Contributor | Não presumir | Escreve drafts, sem publicar. O job é `liveEdit`, criado diretamente como `queued`, e não é draft. Requer teste controlado. |
-| Growth | Editor | Sim, em princípio | Cria/edita/publica em todos os datasets, sem administrar infraestrutura. É mais amplo que a interface client. |
+| Free | Administrator | Sim | Cria o job e envia assets, mas também administra todo o projeto. É amplo; conceder somente por decisão explícita. |
+| Growth | Contributor | Não usar para este fluxo | É orientado a drafts; `articleIngestion` é `liveEdit` e nasce como documento operacional. |
+| Growth | Editor | Sim | Cria o job e envia assets com permissões mais adequadas que Administrator, embora ainda escreva amplamente no dataset. |
 | Growth | Developer / Administrator | Não recomendado | Acesso técnico ou administrativo desnecessário para somente enviar material. |
 | Enterprise | Custom role | A estudar | Pode limitar recursos/tipos, se o plano contratado oferecer custom roles. |
 
 ### Free
 
 Free oferece, para este caso, Administrator e Viewer. Viewer não consegue enviar
-o job. Administrator é amplo demais para um cliente que deveria apenas enviar
-material. Se a restrição for obrigatória no backend, será preciso mudar de plano
-ou adotar um portal separado. Não atribua Administrator automaticamente.
+o job. Administrator consegue usar o fluxo, mas recebe poderes administrativos
+amplos. Se o cliente precisar enviar no plano Free, esse trade-off deve ser
+aceito explicitamente; não atribua Administrator automaticamente.
 
 ### Growth
 
-Contributor trabalha com conteúdo em draft. `articleIngestion` usa `liveEdit:
-true`, nasce diretamente como documento operacional `queued` e sustenta a fila;
-portanto, não se deve presumir que Contributor o cria. A documentação oficial
-define Contributor como draft-only, mas não valida especificamente este schema.
-Não houve teste controlado de papel porque isso exigiria plano/membro de teste e
-alteração de acesso real, ambos fora do escopo.
-
-Se o teste confirmar que somente Editor cria o job, registre que Editor também
-tem acesso de escrita mais amplo ao conteúdo do dataset. O modo client esconde
-essa complexidade, mas não reduz a permissão no backend e não é isolamento de
-segurança.
+Use Editor para este fluxo. Contributor é draft-only, enquanto
+`articleIngestion` usa `liveEdit: true` e é criado diretamente como documento
+operacional `queued`; ele não é uma opção suportada aqui. Editor também possui
+acesso de escrita mais amplo ao conteúdo do dataset. O modo client esconde a
+complexidade, mas não reduz essa permissão e não é isolamento de segurança.
 
 ### Enterprise
 
@@ -96,11 +90,20 @@ faça chamadas à Access API para descobrir isso durante o convite.
 
 ## Recomendação operacional
 
-Para o primeiro fluxo, Alexander envia material e acompanha o processamento no
-modo client. Revisão do draft e publicação permanecem no modo admin. Se nenhum
-papel de mínimo privilégio conseguir criar o documento operacional, trate isso
-como decisão de plano/arquitetura — nunca como justificativa automática para
-Administrator.
+- Em **Growth**, use Editor: é a opção adequada para criar o job e os assets sem
+  conceder administração da infraestrutura.
+- Em **Free**, Administrator funciona, mas é amplo. Viewer não é uma alternativa
+  funcional para envio.
+- Se o requisito for manter o usuário como Viewer e ainda aceitar submissões,
+  a solução correta é um portal/API separado, autenticado e server-side. Esse
+  serviço receberia uploads, validaria identidade/autorização e criaria o job
+  com credenciais próprias. Essa arquitetura é futura e não foi criada
+  silenciosamente neste projeto.
+
+Quando `ARTICLE_AUTO_PUBLISH=true`, o usuário não precisa de permissão de Publish
+para o passo automático: quem publica é a Function server-side depois dos gates.
+Isso não reduz as permissões amplas que Administrator/Editor já possuem fora da
+superfície client.
 
 ## Testar sem compartilhar credenciais
 
@@ -109,7 +112,9 @@ Administrator.
 3. Aceite usando o método de login que será testado.
 4. Abra `/ingestion`, envie uma fixture não confidencial e confirme um único job.
 5. Confira histórico, retry permitido e ausência das superfícies administrativas.
-6. No modo admin, confirme separadamente revisão e publicação com uma conta autorizada.
+6. Com autopublicação ativa, confirme que a Function publica apenas quando todos
+   os gates passam. Com a flag desligada, confirme separadamente revisão e
+   publicação manual no modo admin.
 7. Remova a identidade de teste em **Manage > Project > Members** ao concluir.
 
 ## Revogar acesso

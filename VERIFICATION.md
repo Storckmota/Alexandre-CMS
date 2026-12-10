@@ -1,142 +1,70 @@
-# Verificação da entrega — 15/09/2026
+# Verificação da entrega — 17/09/2026
 
-## Resultado e limites
+## Estado
 
-Implementação local concluída e validada. **Produção ainda não ativada**:
-nenhuma stack/Function implantada foi encontrada, e não há credenciais locais
-de Meta/OpenAI nem Deploy Hook. O smoke test real permanece obrigatório em
-PRODUCTION.md. Não houve publicação automática, deploy remoto ou alteração
-de dependências nesta entrega.
+**Code ready / production activation pending.** O código foi implementado e
+validado localmente. Nenhuma stack de Sanity Functions foi implantada, nenhum
+segredo foi configurado e nenhum deploy de produção foi executado nesta entrega.
 
-A sessão do navegador alcançou a tela de login do Sanity; a revisão do formulário
-com uma conta autenticada continua no aceite humano. O Studio Sanity hospedado
-foi preservado. O servidor local reiniciado está em http://localhost:3333.
+`AGENTS.md` não existe neste workspace, em diretórios pais acessíveis nem no
+histórico Git consultado. Os demais arquivos pedidos foram lidos integralmente
+antes das alterações. Mudanças preexistentes no worktree foram preservadas.
 
-## Baseline
+## Verificações executadas
 
-Antes das alterações: CMS com 319 testes passando, typecheck aprovado,
-schema com 0 erros/0 warnings e build aprovado. Build original do website aprovado.
-O site não possuía suíte de testes ou typecheck; continua Vite MPA em JavaScript.
+| Verificação | Resultado |
+| --- | --- |
+| `npm test` | 385/385 testes aprovados |
+| `npm run typecheck` | aprovado, 0 erros |
+| `npm run validate:schema` | 0 erros, 0 warnings |
+| `SANITY_STUDIO_MODE=client npm run build` | aprovado |
+| `npm run build:check` | 391 arquivos públicos; nenhum segredo configurado ou canário de teste |
+| `git diff --check` | aprovado; apenas avisos de normalização LF/CRLF do Git |
 
-Os dois diretórios já tinham alterações não commitadas, inclusive package-lock
-do CMS e componentes visuais do website. Foram preservadas; não representam
-atualização de dependências feita nesta entrega.
+O build informou somente estas variáveis públicas no JavaScript:
+`SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET` e `SANITY_STUDIO_MODE`.
+`OPENAI_API_KEY`, `IG_ACCESS_TOKEN`, `IG_USER_ID`, `SANITY_WRITE_TOKEN`,
+`VERCEL_DEPLOY_HOOK` e `ARTICLE_AUTO_PUBLISH` não apareceram em `dist`.
 
-## Verificações
+## Cobertura relevante
 
-- CMS: **354 testes**, sem regressão dos 319 anteriores.
-- Website: **11 testes**, todos aprovados.
-- TypeScript CMS: aprovado.
-- Schema Sanity: 0 erros e 0 warnings.
-- Build CMS: aprovado; somente SANITY_STUDIO_PROJECT_ID e
-  SANITY_STUDIO_DATASET incluídos pelo build nesta configuração.
-- Bundle: 391 arquivos públicos verificados; segredo canário ausente.
-- Build website real: aprovado, leitura pública do Sanity sem token.
-  A leitura real não encontrou artigos publicados; páginas de artigo foram
-  verificadas com fixtures locais separadas.
-- Build de fixtures: aprovado, duas páginas em .qa-insights.
-- Navegador: listagem e artigo em 1440, 768 e 390 px, sem overflow horizontal,
-  imagens quebradas, falhas de rede ou erros de console.
-- Teclado: foco visível e links de artigos alcançáveis.
-- Links: páginas novas responderam 200; destinos internos existentes e âncoras
-  foram conferidos nos arquivos do website.
-- Studio local: login renderizado em localhost:3333, sem erro de console.
-  Import ComposeIcon pelo subpath; não restaram imports da raiz @sanity/icons
-  nos arquivos do aplicativo examinados. Não foi necessário apagar cache.
-- Blueprint: manifesto validado; teste GROQ confirma queued e rejeita progresso,
-  restringe diagnóstico ao singleton e exclui drafts do deploy.
-- Runtime Function local: process-ingestion e article-deploy transpilados e
-  invocados com payloads controlados sem ID. Ambos encerraram com segurança,
-  sem ler/criar documentos nem chamar provedores. Foi corrigida a exportação
-  nomeada handler exigida pelo runtime instalado.
-- Serviço real Blueprints: autenticado e online; nenhuma stack encontrada
-  na organização. Plano/saldo efetivo ainda precisam de confirmação administrativa.
+Os testes exercitam os dois caminhos com link obrigatório e URL válida, mínimo
+factual do caminho manual, precedência de transcrição e capa fornecidas,
+permissões Editor/Administrator e bloqueio de Viewer, reenvio condicional sem
+duplicação, proteção de jobs em execução ou publicados, fencing por revisão,
+gates de autopublicação, ausência de capa/alt, warnings, publicação idempotente,
+um único acionamento do Deploy Hook, diagnóstico sanitizado, modo client, tema
+claro, superfície sem ferramentas administrativas e auditoria de segredos.
 
-Os testes cobrem mídia da conta, fallback com/sem material, caption própria,
-precedências de transcrição/capa, fonte curta ou só imagem, vídeo, retries
-Meta/OpenAI, reutilização de checkpoints, concorrência de claims, fencing após
-recuperação, draft humano, publicado, análise visual isolada dos fatos,
-diagnóstico sem segredos, renderização Portable Text e deploy sem drafts.
+## Verificação visual
 
-Capturas e relatório de navegador ficam localmente em
-.sanity/verification (não publicados), copiados do diretório temporário de QA.
+Os contratos responsivos, foco visível, teclado, reduced motion, mensagens de
+erro e tema claro são cobertos por testes e estilos do projeto. A inspeção
+visual pós-build em navegador real não pôde ser concluída nesta sessão: o
+controlador de navegador disponível expirou e os navegadores Chrome/IAB não
+ficaram acessíveis. A captura existente em `.sanity/verification` é anterior a
+esta mudança e não foi usada como evidência do resultado atual.
 
-## Arquivos desta entrega
+Também não havia uma identidade de teste autenticada para validar a tela após
+login. Portanto, desktop 1440, tablet 1024/768, mobile 390, janela anônima e o
+ciclo logout/login permanecem itens obrigatórios do aceite visual antes da
+ativação.
 
-CMS — interface e schemas:
+## Limites de produção
 
-- src/studio/ingestion/tool.ts
-- src/studio/ingestion/IngestionTool.tsx
-- src/studio/ingestion/submit.ts
-- src/studio/ingestion/useIngestions.ts
-- src/studio/ingestion/InstagramStatus.tsx
-- schemaTypes/article.ts
-- schemaTypes/articleIngestion.ts
-- schemaTypes/integrationStatus.ts
-- schemaTypes/index.ts
-- sanity.config.ts
-- vercel.json
+- As Functions ainda não estão implantadas; um envio real não será processado.
+- OpenAI, Instagram profissional e Deploy Hook ainda precisam das credenciais
+  server-side descritas em `PRODUCTION.md`.
+- A confirmação “Instagram connected” depende do diagnóstico real da API
+  oficial, não da mera presença de variável.
+- O recibo de deploy garante no máximo uma chamada por revisão publicada. Se a
+  chamada externa falhar depois de iniciada, o estado é exposto como indisponível
+  e exige verificação operacional; não há repetição automática ambígua.
+- O smoke test de produção e o aceite visual autenticado ainda são obrigatórios.
 
-CMS — pipeline e integrações:
+## Ativação
 
-- src/ingestion/pipeline.mjs
-- src/ingestion/submission.mjs
-- src/ingestion/states.mjs
-- src/ingestion/ownership.mjs
-- src/ingestion/recovery.mjs
-- src/ingestion/errors.mjs
-- src/ingestion/redact.mjs
-- src/ingestion/worker.mjs
-- src/integrations/sanity-writer.mjs
-- src/integrations/openai-vision.mjs
-- src/integrations/openai-article.mjs
-- src/integrations/openai-transcribe.mjs
-- src/integrations/openai.mjs
-- src/integrations/instagram-auth.mjs
-- src/integrations/instagram-diagnostics.mjs
-- src/integrations/http.mjs
-- src/integrations/media-fetch.mjs
-- src/deploy/trigger.mjs
-- functions/process-ingestion/index.ts
-- functions/article-deploy/index.ts
-- sanity.blueprint.ts
-- scripts/process-ingestion.mjs
-- scripts/check-bundle.mjs
-
-CMS — testes e documentação:
-
-- src/ingestion/production.test.mjs
-- src/ingestion/blueprint.test.mjs
-- src/ingestion/states.test.mjs
-- src/integrations/production.test.mjs
-- src/integrations/sanity-writer.test.mjs
-- src/integrations/openai.test.mjs
-- src/integrations/instagram-client.test.mjs
-- package.json (comandos; dependências preservadas)
-- .env.example
-- README.md
-- PRODUCTION.md
-- VERIFICATION.md
-
-Website:
-
-- scripts/insights/content.mjs
-- scripts/insights/render.mjs
-- scripts/insights/vite-plugin.mjs
-- scripts/insights/fixtures.mjs
-- scripts/insights/build-fixtures.mjs
-- scripts/insights/content.test.mjs
-- css/articles.css
-- insights/index.html
-- vite.config.js
-- package.json (comandos; dependências preservadas)
-- .gitignore
-- .env.example
-- README.md
-
-## Pendências de aceite humano
-
-Configurar credenciais server-side, confirmar conta profissional e quotas
-efetivas, criar/implantar uma única stack, configurar o Deploy Hook e fazer o
-smoke test real completo. Para Studio Vercel, provisionar domínio, configurar
-CORS e testar login/rotas autenticadas antes de transferir o editor.
+O roteiro com placeholders, implantação de uma única stack, configuração de
+segredos, verificação, smoke test e desativação da autopublicação está em
+`PRODUCTION.md`. Ele não deve ser executado até o administrador fornecer as
+credenciais e autorizar explicitamente a ativação.
